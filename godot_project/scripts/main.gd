@@ -3592,4 +3592,12 @@ func _enter_tree() -> void:
 	var c_script = load("res://scripts/v08_combat.gd")
 	if c_script:
 		add_child.call_deferred(c_script.new())
+func _enter_tree() -> void:
+	var c_script = preload("res://scripts/v08_combat.gd")
+	if c_script:
+		add_child.call_deferred(c_script.new())
+	var t_script = preload("res://scripts/v08_tactics.gd")
+	if t_script:
+		add_child.call_deferred(t_script.new())
+
 

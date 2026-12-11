@@ -1,5 +1,7 @@
 extends Node
 
+const TAC_SAVE_PATH := "user://bm_tactics_hud.cfg"
+
 var m
 var walls_left: int = 3
 var bombs_left: int = 2
@@ -10,6 +12,11 @@ var wall_btn: Panel
 var wall_lbl: Label
 var bomb_btn: Panel
 var bomb_lbl: Label
+
+var tac_hud_cfg: Dictionary = {}
+var tac_selected: String = ""
+var tac_drag_touch: int = -1
+var tac_drag_offset: Vector2 = Vector2.ZERO
 
 var active_walls: Array = []
 var active_bombs: Array = []
@@ -31,11 +38,41 @@ var bomb_mesh: BoxMesh
 
 func _ready() -> void:
 	m = get_parent()
+	_reset_tac_hud_defaults()
+	_load_tac_hud()
 	_init_audio()
 	_init_assets()
 	_build_buttons()
-	get_viewport().size_changed.connect(_layout_buttons)
-	_layout_buttons.call_deferred()
+	get_viewport().size_changed.connect(_apply_tac_layout)
+	_apply_tac_layout.call_deferred()
+
+
+func _reset_tac_hud_defaults() -> void:
+	tac_hud_cfg = {
+		"wall": {"x": 0.715, "y": 0.885, "scale": 1.0, "alpha": 0.92},
+		"bomb": {"x": 0.715, "y": 0.755, "scale": 1.0, "alpha": 0.92}
+	}
+
+
+func _load_tac_hud() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	if cfg.load(TAC_SAVE_PATH) == OK:
+		for k in ["wall", "bomb"]:
+			if cfg.has_section_key("hud", k + "_x"):
+				tac_hud_cfg[k]["x"] = clampf(float(cfg.get_value("hud", k + "_x", tac_hud_cfg[k]["x"])), 0.05, 0.95)
+				tac_hud_cfg[k]["y"] = clampf(float(cfg.get_value("hud", k + "_y", tac_hud_cfg[k]["y"])), 0.16, 0.94)
+				tac_hud_cfg[k]["scale"] = clampf(float(cfg.get_value("hud", k + "_s", 1.0)), 0.70, 1.40)
+				tac_hud_cfg[k]["alpha"] = clampf(float(cfg.get_value("hud", k + "_a", 0.92)), 0.30, 1.0)
+
+
+func _save_tac_hud() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	for k in ["wall", "bomb"]:
+		cfg.set_value("hud", k + "_x", tac_hud_cfg[k]["x"])
+		cfg.set_value("hud", k + "_y", tac_hud_cfg[k]["y"])
+		cfg.set_value("hud", k + "_s", tac_hud_cfg[k]["scale"])
+		cfg.set_value("hud", k + "_a", tac_hud_cfg[k]["alpha"])
+	cfg.save(TAC_SAVE_PATH)
 
 
 func _gen_sfx(duration: float, kind: String) -> AudioStreamWAV:
@@ -114,6 +151,7 @@ func _init_assets() -> void:
 func _make_tac_btn(bg: Color, border: Color, txt: String) -> Panel:
 	var p: Panel = Panel.new()
 	p.size = Vector2(74, 74)
+	p.pivot_offset = p.size * 0.5
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
@@ -149,21 +187,66 @@ func _build_buttons() -> void:
 	m.hud_layer_root.add_child(bomb_btn)
 
 
-func _layout_buttons() -> void:
-	if wall_btn == null or bomb_btn == null:
+func _ctrl_hit(ctrl: Control, pos: Vector2) -> bool:
+	if ctrl == null or not ctrl.visible:
+		return false
+	var sc: Vector2 = ctrl.scale
+	var center: Vector2 = ctrl.position + ctrl.size * 0.5
+	var scaled_sz: Vector2 = Vector2(ctrl.size.x * sc.x, ctrl.size.y * sc.y)
+	return Rect2(center - scaled_sz * 0.5, scaled_sz).has_point(pos)
+
+
+func _apply_tac_layout() -> void:
+	if wall_btn == null or bomb_btn == null or m == null:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	wall_btn.position = Vector2(vp.x - 368.0, vp.y - 118.0)
-	bomb_btn.position = Vector2(vp.x - 368.0, vp.y - 204.0)
+	var st: String = String(m.game_state)
+	var nodes: Dictionary = {"wall": wall_btn, "bomb": bomb_btn}
+	for k in ["wall", "bomb"]:
+		var ctrl: Control = nodes[k]
+		var cfg: Dictionary = tac_hud_cfg[k]
+		var c_pos: Vector2 = Vector2(float(cfg["x"]) * vp.x, float(cfg["y"]) * vp.y)
+		ctrl.position = c_pos - ctrl.size * 0.5
+		var sc: float = float(cfg["scale"])
+		ctrl.scale = Vector2(sc, sc)
+		var base_a: float = float(cfg["alpha"])
+		if st == "HUD_EDIT":
+			ctrl.modulate.a = base_a
+		else:
+			var has_ammo: bool = (walls_left > 0) if k == "wall" else (bombs_left > 0)
+			ctrl.modulate.a = base_a if has_ammo else minf(base_a, 0.45)
+
+
+func _update_border_highlights() -> void:
+	if wall_btn != null:
+		var sb_w: StyleBoxFlat = wall_btn.get_theme_stylebox("panel") as StyleBoxFlat
+		if sb_w:
+			sb_w.border_color = Color(1.0, 0.92, 0.25, 1.0) if tac_selected == "wall" else Color(0.55, 0.92, 1.0, 0.92)
+			sb_w.set_border_width_all(3 if tac_selected == "wall" else 2)
+	if bomb_btn != null:
+		var sb_b: StyleBoxFlat = bomb_btn.get_theme_stylebox("panel") as StyleBoxFlat
+		if sb_b:
+			sb_b.border_color = Color(1.0, 0.92, 0.25, 1.0) if tac_selected == "bomb" else Color(1.0, 0.80, 0.40, 0.92)
+			sb_b.set_border_width_all(3 if tac_selected == "bomb" else 2)
+
+
+func _update_edit_label() -> void:
+	if m == null or m.hud_edit_sel_lbl == null or tac_selected == "":
+		return
+	var cfg: Dictionary = tac_hud_cfg[tac_selected]
+	m.hud_edit_sel_lbl.text = "SELECTED: %s   •   SIZE %d%%   •   ALPHA %d%%   (DRAG TO MOVE)" % [
+		tac_selected.to_upper(),
+		int(round(float(cfg["scale"]) * 100.0)),
+		int(round(float(cfg["alpha"]) * 100.0))
+	]
 
 
 func _update_labels() -> void:
 	if wall_lbl != null:
 		wall_lbl.text = "WALL\n%d" % walls_left
-		wall_btn.modulate.a = 0.95 if walls_left > 0 else 0.45
 	if bomb_lbl != null:
 		bomb_lbl.text = "BOMB\n%d" % bombs_left
-		bomb_btn.modulate.a = 0.95 if bombs_left > 0 else 0.45
+	_apply_tac_layout()
 
 
 func _clear_all_tactics() -> void:
@@ -295,16 +378,109 @@ func _explode_bomb(pos: Vector3) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if m == null or String(m.game_state) != "PLAYING":
+	if m == null:
+		return
+	var st: String = String(m.game_state)
+
+	if st == "HUD_EDIT":
+		var vp: Vector2 = get_viewport().get_visible_rect().size
+		if event is InputEventScreenTouch:
+			var tev: InputEventScreenTouch = event as InputEventScreenTouch
+			var pos: Vector2 = tev.position
+			if not tev.pressed:
+				if tev.index == tac_drag_touch:
+					tac_drag_touch = -1
+					get_viewport().set_input_as_handled()
+				return
+
+			if m.hud_save_btn.get_global_rect().has_point(pos):
+				_save_tac_hud()
+				tac_selected = ""
+				tac_drag_touch = -1
+				_update_border_highlights()
+				return
+
+			if m.hud_reset_btn.get_global_rect().has_point(pos):
+				_reset_tac_hud_defaults()
+				tac_selected = ""
+				tac_drag_touch = -1
+				_apply_tac_layout()
+				_update_border_highlights()
+				return
+
+			if tac_selected != "":
+				if m.hud_size_minus.get_global_rect().has_point(pos):
+					tac_hud_cfg[tac_selected]["scale"] = clampf(float(tac_hud_cfg[tac_selected]["scale"]) - 0.10, 0.70, 1.40)
+					_apply_tac_layout()
+					_update_edit_label()
+					get_viewport().set_input_as_handled()
+					return
+				if m.hud_size_plus.get_global_rect().has_point(pos):
+					tac_hud_cfg[tac_selected]["scale"] = clampf(float(tac_hud_cfg[tac_selected]["scale"]) + 0.10, 0.70, 1.40)
+					_apply_tac_layout()
+					_update_edit_label()
+					get_viewport().set_input_as_handled()
+					return
+				if m.hud_alpha_minus.get_global_rect().has_point(pos):
+					tac_hud_cfg[tac_selected]["alpha"] = clampf(float(tac_hud_cfg[tac_selected]["alpha"]) - 0.10, 0.30, 1.0)
+					_apply_tac_layout()
+					_update_edit_label()
+					get_viewport().set_input_as_handled()
+					return
+				if m.hud_alpha_plus.get_global_rect().has_point(pos):
+					tac_hud_cfg[tac_selected]["alpha"] = clampf(float(tac_hud_cfg[tac_selected]["alpha"]) + 0.10, 0.30, 1.0)
+					_apply_tac_layout()
+					_update_edit_label()
+					get_viewport().set_input_as_handled()
+					return
+
+			if _ctrl_hit(wall_btn, pos):
+				tac_selected = "wall"
+				tac_drag_touch = tev.index
+				var center: Vector2 = wall_btn.position + wall_btn.size * 0.5
+				tac_drag_offset = center - pos
+				_update_border_highlights()
+				_update_edit_label()
+				get_viewport().set_input_as_handled()
+				return
+
+			if _ctrl_hit(bomb_btn, pos):
+				tac_selected = "bomb"
+				tac_drag_touch = tev.index
+				var center: Vector2 = bomb_btn.position + bomb_btn.size * 0.5
+				tac_drag_offset = center - pos
+				_update_border_highlights()
+				_update_edit_label()
+				get_viewport().set_input_as_handled()
+				return
+
+			tac_selected = ""
+			_update_border_highlights()
+			return
+
+		elif event is InputEventScreenDrag:
+			var dev: InputEventScreenDrag = event as InputEventScreenDrag
+			if dev.index == tac_drag_touch and tac_selected != "":
+				var new_center: Vector2 = dev.position + tac_drag_offset
+				tac_hud_cfg[tac_selected]["x"] = clampf(new_center.x / vp.x, 0.05, 0.95)
+				tac_hud_cfg[tac_selected]["y"] = clampf(new_center.y / vp.y, 0.18, 0.94)
+				_apply_tac_layout()
+				get_viewport().set_input_as_handled()
+				return
+		return
+
+	if st != "PLAYING":
 		return
 	if event is InputEventScreenTouch:
 		var tev: InputEventScreenTouch = event as InputEventScreenTouch
 		if not tev.pressed:
 			return
-		if wall_btn != null and wall_btn.get_global_rect().has_point(tev.position):
+		if _ctrl_hit(wall_btn, tev.position):
 			_deploy_wall()
-		elif bomb_btn != null and bomb_btn.get_global_rect().has_point(tev.position):
+			get_viewport().set_input_as_handled()
+		elif _ctrl_hit(bomb_btn, tev.position):
 			_throw_bomb()
+			get_viewport().set_input_as_handled()
 
 
 func _physics_process(delta: float) -> void:
@@ -312,11 +488,20 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var st: String = String(m.game_state)
-	var show_btns: bool = (st == "PLAYING")
+	var show_btns: bool = (st == "PLAYING" or st == "HUD_EDIT")
 	if wall_btn != null:
 		wall_btn.visible = show_btns
 	if bomb_btn != null:
 		bomb_btn.visible = show_btns
+
+	if st == "HUD_EDIT" and prev_state != "HUD_EDIT":
+		_apply_tac_layout()
+		_update_border_highlights()
+	elif prev_state == "HUD_EDIT" and st != "HUD_EDIT":
+		tac_selected = ""
+		tac_drag_touch = -1
+		_update_border_highlights()
+		_apply_tac_layout()
 
 	if st == "PLAYING" and (prev_state == "TITLE" or prev_state == "DEAD" or int(m.kills) < last_kills):
 		_clear_all_tactics()

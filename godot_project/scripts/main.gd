@@ -9,8 +9,55 @@ const GRAVITY := 20.0
 
 const MAX_HP := 100
 const MAX_ARMOR := 100
-const HEAL_TIME := 1.8
-const SAVE_PATH := "user://bm_battle_city_v04.cfg"
+const MAX_BAG_ITEMS := 10
+const HEAL_TIME := 1.7
+const TRACER_POOL_SIZE := 28
+const SAVE_PATH := "user://bm_battle_city_v05.cfg"
+
+const PRIMARY_IDS: Array[String] = ["smg", "akm", "shotgun", "sniper"]
+
+const WEAPON_DB: Dictionary = {
+	"pistol": {
+		"name": "PISTOL", "slot_type": "sidearm", "price": 0,
+		"dmg": 22.0, "head_dmg": 52.0, "rate": 0.24,
+		"mag_size": 12, "start_reserve": 60, "max_reserve": 120,
+		"reload": 1.15, "pellets": 1, "spread": 0.015,
+		"aim_fov": 52.0, "recoil": 0.55, "barrel_len": 0.36,
+		"accent": Color(0.42, 0.44, 0.48), "auto": false
+	},
+	"smg": {
+		"name": "SMG-9", "slot_type": "primary", "price": 250,
+		"dmg": 19.0, "head_dmg": 44.0, "rate": 0.085,
+		"mag_size": 28, "start_reserve": 112, "max_reserve": 224,
+		"reload": 1.25, "pellets": 1, "spread": 0.022,
+		"aim_fov": 49.0, "recoil": 0.52, "barrel_len": 0.50,
+		"accent": Color(0.24, 0.46, 0.62), "auto": true
+	},
+	"akm": {
+		"name": "AK-M", "slot_type": "primary", "price": 450,
+		"dmg": 27.0, "head_dmg": 64.0, "rate": 0.125,
+		"mag_size": 30, "start_reserve": 120, "max_reserve": 210,
+		"reload": 1.35, "pellets": 1, "spread": 0.012,
+		"aim_fov": 46.0, "recoil": 0.68, "barrel_len": 0.68,
+		"accent": Color(0.58, 0.34, 0.16), "auto": true
+	},
+	"shotgun": {
+		"name": "SHOTGUN", "slot_type": "primary", "price": 400,
+		"dmg": 18.0, "head_dmg": 32.0, "rate": 0.65,
+		"mag_size": 6, "start_reserve": 30, "max_reserve": 60,
+		"reload": 1.55, "pellets": 6, "spread": 0.070,
+		"aim_fov": 54.0, "recoil": 2.0, "barrel_len": 0.60,
+		"accent": Color(0.72, 0.24, 0.20), "auto": false
+	},
+	"sniper": {
+		"name": "SNIPER", "slot_type": "primary", "price": 650,
+		"dmg": 95.0, "head_dmg": 180.0, "rate": 1.0,
+		"mag_size": 5, "start_reserve": 20, "max_reserve": 45,
+		"reload": 1.85, "pellets": 1, "spread": 0.001,
+		"aim_fov": 21.0, "recoil": 2.3, "barrel_len": 0.96,
+		"accent": Color(0.18, 0.48, 0.26), "auto": false
+	}
+}
 
 
 class MinimapControl extends Control:
@@ -19,8 +66,11 @@ class MinimapControl extends Control:
 	var cam_rgt := Vector2(1.0, 0.0)
 	var enemy_positions: Array[Vector2] = []
 	var loot_positions: Array[Vector2] = []
+	var weapon_positions: Array[Vector2] = []
+	var crate_positions: Array[Vector2] = []
 	var building_centers: Array[Vector2] = []
 	var shop_pos := Vector2(0.0, 6.2)
+	var stash_pos := Vector2(0.0, -6.2)
 	var radar_range := 46.0
 
 	func _to_radar(world_pt: Vector2, scale_f: float) -> Vector2:
@@ -34,7 +84,7 @@ class MinimapControl extends Control:
 		var radius := minf(size.x, size.y) * 0.5 - 3.0
 		var scale_f := (radius - 8.0) / radar_range
 
-		draw_circle(center, radius, Color(0.05, 0.08, 0.12, 0.80))
+		draw_circle(center, radius, Color(0.05, 0.08, 0.12, 0.82))
 		draw_arc(center, radius * 0.5, 0.0, TAU, 32, Color(0.55, 0.75, 0.90, 0.16), 1.5)
 		draw_line(center + Vector2(-radius, 0), center + Vector2(radius, 0), Color(0.55, 0.75, 0.90, 0.14), 1.0)
 		draw_line(center + Vector2(0, -radius), center + Vector2(0, radius), Color(0.55, 0.75, 0.90, 0.14), 1.0)
@@ -42,26 +92,43 @@ class MinimapControl extends Control:
 		for b in building_centers:
 			var pt := _to_radar(b, scale_f)
 			if pt.length() <= radius - 9.0:
-				draw_rect(Rect2(center + pt - Vector2(5.5, 5.5), Vector2(11, 11)), Color(0.45, 0.52, 0.60, 0.50))
+				draw_rect(Rect2(center + pt - Vector2(5.5, 5.5), Vector2(11, 11)), Color(0.45, 0.52, 0.60, 0.48))
 
-		# Supply shop marker (cyan diamond/circle)
-		var s_pt := _to_radar(shop_pos, scale_f)
-		if s_pt.length() <= radius - 7.0:
-			draw_circle(center + s_pt, 4.5, Color(0.20, 0.92, 0.72, 0.95))
+		# Unopened search crates (orange squares)
+		for cp in crate_positions:
+			var c_pt := _to_radar(cp, scale_f)
+			if c_pt.length() <= radius - 7.0:
+				draw_rect(Rect2(center + c_pt - Vector2(3, 3), Vector2(6, 6)), Color(0.95, 0.58, 0.16, 0.90))
 
-		# Loot markers
+		# Ground weapons (bright purple dots)
+		for wp in weapon_positions:
+			var w_pt := _to_radar(wp, scale_f)
+			if w_pt.length() <= radius - 7.0:
+				draw_circle(center + w_pt, 4.0, Color(0.86, 0.42, 1.0, 0.98))
+
+		# Small pickups
 		for lp in loot_positions:
 			var l_pt := _to_radar(lp, scale_f)
 			if l_pt.length() <= radius - 7.0:
-				draw_circle(center + l_pt, 3.0, Color(1.0, 0.86, 0.25, 0.9))
+				draw_circle(center + l_pt, 2.6, Color(0.35, 0.95, 0.55, 0.85))
 
-		# Enemy markers
+		# Supply Shop (cyan) & Safe Stash (gold)
+		var sh_pt := _to_radar(shop_pos, scale_f)
+		if sh_pt.length() <= radius - 7.0:
+			draw_circle(center + sh_pt, 4.5, Color(0.18, 0.92, 0.82, 0.96))
+
+		var st_pt := _to_radar(stash_pos, scale_f)
+		if st_pt.length() > radius - 7.0:
+			st_pt = st_pt.normalized() * (radius - 7.0)
+		draw_rect(Rect2(center + st_pt - Vector2(4.5, 4.5), Vector2(9, 9)), Color(1.0, 0.84, 0.18, 1.0))
+
+		# Enemies (red)
 		for ep in enemy_positions:
 			var e_pt := _to_radar(ep, scale_f)
 			var clamped := e_pt.length() > radius - 7.0
 			if clamped:
 				e_pt = e_pt.normalized() * (radius - 7.0)
-			draw_circle(center + e_pt, 3.8 if clamped else 5.0, Color(1.0, 0.24, 0.20, 0.85 if clamped else 1.0))
+			draw_circle(center + e_pt, 3.6 if clamped else 4.8, Color(1.0, 0.24, 0.20, 0.85 if clamped else 1.0))
 
 		var tri := PackedVector2Array([
 			center + Vector2(0, -8),
@@ -99,7 +166,6 @@ class CompassControl extends Control:
 					var col := Color(1.0, 0.86, 0.28, 1.0) if step == 0 else Color(0.95, 0.97, 1.0, 0.92)
 					draw_string(font, Vector2(x - 12.0, 17.0), txt, HORIZONTAL_ALIGNMENT_CENTER, 24.0, 14, col)
 
-		# Center pointer triangle
 		var ptr := PackedVector2Array([
 			Vector2(cx, h - 1.0),
 			Vector2(cx - 5.0, h + 6.0),
@@ -110,22 +176,20 @@ class CompassControl extends Control:
 
 class VitalBarsControl extends Control:
 	var hp_ratio := 1.0
-	var armor_ratio := 0.5
+	var armor_ratio := 0.0
 	var hp_val := 100
-	var armor_val := 50
+	var armor_val := 0
 
 	func _draw() -> void:
 		var w := size.x
 		var font := get_theme_default_font()
 
-		# Armor bar (top, thin blue)
 		var arm_rect := Rect2(0, 0, w, 12)
 		draw_rect(arm_rect, Color(0.06, 0.08, 0.12, 0.82))
 		if armor_ratio > 0.0:
 			draw_rect(Rect2(2, 2, (w - 4.0) * clampf(armor_ratio, 0.0, 1.0), 8), Color(0.22, 0.66, 0.98, 0.95))
 		draw_rect(arm_rect, Color(0.75, 0.90, 1.0, 0.35), false, 1.5)
 
-		# HP bar (bottom, thick green/yellow/red)
 		var hp_rect := Rect2(0, 16, w, 20)
 		draw_rect(hp_rect, Color(0.06, 0.08, 0.12, 0.86))
 		var hp_col := Color(0.18, 0.84, 0.38, 0.96)
@@ -189,11 +253,16 @@ class DamageArcControl extends Control:
 		draw_colored_polygon(PackedVector2Array([tip, left, right]), col)
 
 
-# Game State & Save Data
-var game_state := "TITLE" # TITLE, PLAYING, PAUSED, DEAD
+# Persistent Storage & Game State
+var game_state := "TITLE" # TITLE, ARMORY, PLAYING, BAG, PAUSED, DEAD
 var cam_sensitivity := 0.0042
 var best_kills := 0
-var best_cash := 0
+var bank_cash := 0
+var unlocked_weapons: Array[String] = ["pistol"]
+var armory_loadout: Array[String] = ["", "", "pistol"] # Slot 0, Slot 1, Slot 2 (fixed pistol)
+var armory_start_medkits := 1
+var armory_start_armor := 0
+var armory_selected_slot := 0
 
 # Player & Camera
 var player: CharacterBody3D
@@ -216,17 +285,17 @@ var cam_yaw := 0.0
 var cam_pitch := deg_to_rad(-11.0)
 var walk_time := 0.0
 
-# Weapons System
-var weapons: Array[Dictionary] = []
-var current_weapon := 0
-
-# Player Stats & Combat
+# Match Loadout & Inventory
+var loadout_slots: Array = [null, null, null] # Each is null or {"id", "mag", "reserve"}
+var current_slot := 2
 var player_hp := MAX_HP
-var player_armor := 50
-var medkits := 2
-var cash := 0
+var player_armor := 0
+var medkits := 1
+var armor_plates := 0
+var pocket_cash := 0
 var kills := 0
 var wanted_stars := 1
+
 var is_reloading := false
 var reload_timer := 0.0
 var is_healing := false
@@ -240,14 +309,21 @@ var damage_flash_alpha := 0.0
 var hit_marker_timer := 0.0
 var hit_is_headshot := false
 var banner_timer := 0.0
-var near_shop := false
-var shop_world_pos := Vector3(0.0, 0.5, 6.2)
 
-# World Entities & FX
+# Smart Context Interaction
+var interact_mode := "" # "weapon", "crate", "stash", "shop"
+var interact_target: Dictionary = {}
+var shop_world_pos := Vector3(0.0, 0.5, 6.2)
+var stash_world_pos := Vector3(0.0, 0.5, -6.2)
+
+# World Entities & Pools
 var enemies: Array[Dictionary] = []
 var dead_enemies: Array[Dictionary] = []
 var pickups: Array[Dictionary] = []
-var tracers: Array[Dictionary] = []
+var ground_weapons: Array[Dictionary] = []
+var search_crates: Array[Dictionary] = []
+var tracer_pool: Array[Dictionary] = []
+var tracer_cursor := 0
 var floating_texts: Array[Dictionary] = []
 var building_centers: Array[Vector2] = []
 var spawn_points: Array[Vector3] = [
@@ -262,21 +338,30 @@ var spawn_points: Array[Vector3] = [
 ]
 var respawn_enemy_timers: Array[float] = []
 
-# Shared Materials
+# Shared Materials (zero runtime allocation during firefights)
 var mat_tier_bodies: Array[StandardMaterial3D] = []
 var mat_enemy_head: StandardMaterial3D
 var mat_enemy_dark: StandardMaterial3D
 var mat_enemy_flash: StandardMaterial3D
 var mat_hp_bg: StandardMaterial3D
 var mat_hp_fill: StandardMaterial3D
+var mat_tracer_player: StandardMaterial3D
+var mat_tracer_enemy: StandardMaterial3D
 var mat_loot_med: StandardMaterial3D
 var mat_loot_arm: StandardMaterial3D
 var mat_loot_ammo: StandardMaterial3D
 var mat_loot_cash: StandardMaterial3D
+var mat_crate_closed: StandardMaterial3D
+var mat_crate_opened: StandardMaterial3D
+var mat_crate_trim: StandardMaterial3D
+var mat_wpn_glow: StandardMaterial3D
+var mat_gun_metal: StandardMaterial3D
 
 # Audio
 var sfx_players: Array[AudioStreamPlayer] = []
 var sfx_idx := 0
+var sfx_pistol: AudioStreamWAV
+var sfx_smg: AudioStreamWAV
 var sfx_rifle: AudioStreamWAV
 var sfx_shotgun: AudioStreamWAV
 var sfx_sniper: AudioStreamWAV
@@ -308,6 +393,8 @@ var action_bar_lbl: Label
 var sprint_tag: Label
 
 var pause_btn: Panel
+var bag_btn: Panel
+var bag_btn_lbl: Label
 var joy_base: Panel
 var joy_knob: Panel
 var left_fire_btn: Panel
@@ -323,21 +410,55 @@ var interact_lbl: Label
 var wpn_slots: Array[Panel] = []
 var wpn_slot_labels: Array[Label] = []
 
-# Menus
+# Title Overlay
 var title_overlay: Panel
-var title_best_lbl: Label
+var title_stats_lbl: Label
+var title_loadout_lbl: Label
 var title_play_btn: Panel
+var title_armory_btn: Panel
 
+# Armory Overlay
+var armory_overlay: Panel
+var armory_bank_lbl: Label
+var armory_hint_lbl: Label
+var armory_back_btn: Panel
+var armory_slot_btns: Array[Panel] = []
+var armory_slot_lbls: Array[Label] = []
+var armory_clear_btn: Panel
+var armory_wpn_btns: Array[Panel] = []
+var armory_wpn_lbls: Array[Label] = []
+var armory_med_btn: Panel
+var armory_med_lbl: Label
+var armory_arm_btn: Panel
+var armory_arm_lbl: Label
+
+# Bag Overlay
+var bag_overlay: Panel
+var bag_title_lbl: Label
+var bag_cash_lbl: Label
+var bag_close_btn: Panel
+var bag_slot_lbls: Array[Label] = []
+var bag_drop_btns: Array[Panel] = []
+var bag_swap_btn: Panel
+var bag_med_lbl: Label
+var bag_use_med_btn: Panel
+var bag_plate_lbl: Label
+var bag_use_plate_btn: Panel
+
+# Pause Overlay
 var pause_overlay: Panel
 var sens_val_lbl: Label
 var sens_minus_btn: Panel
 var sens_plus_btn: Panel
 var resume_btn: Panel
+var pause_armory_btn: Panel
 var restart_btn: Panel
 
+# Dead Overlay
 var dead_overlay: Panel
 var dead_stats_lbl: Label
 var respawn_btn: Panel
+var dead_armory_btn: Panel
 
 # Touch Tracking
 var joy_center := Vector2.ZERO
@@ -365,16 +486,15 @@ func _ready() -> void:
 	root_win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	root_win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 
-	_init_weapons()
 	_init_audio()
 	_init_shared_materials()
+	_init_tracer_pool()
 	_build_environment()
 	_build_city()
 	_build_player()
 	_build_ui()
-	_apply_weapon_visuals()
-	_update_hud()
-	_spawn_target_enemies()
+	_prepare_match_world()
+	_set_game_state("TITLE")
 
 	get_viewport().size_changed.connect(_layout_ui)
 	_layout_ui.call_deferred()
@@ -384,75 +504,55 @@ func _load_save() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
 		best_kills = int(cfg.get_value("stats", "best_kills", 0))
-		best_cash = int(cfg.get_value("stats", "best_cash", 0))
+		bank_cash = int(cfg.get_value("storage", "bank_cash", 0))
+		armory_start_medkits = clampi(int(cfg.get_value("storage", "start_medkits", 1)), 1, 5)
+		armory_start_armor = clampi(int(cfg.get_value("storage", "start_armor", 0)), 0, 100)
 		cam_sensitivity = clampf(float(cfg.get_value("settings", "sensitivity", 0.0042)), 0.0018, 0.0090)
+
+		var raw_unlocked = cfg.get_value("storage", "unlocked", ["pistol"])
+		unlocked_weapons.clear()
+		if raw_unlocked is Array:
+			for item in raw_unlocked:
+				var s := String(item)
+				if WEAPON_DB.has(s) and not unlocked_weapons.has(s):
+					unlocked_weapons.append(s)
+		if not unlocked_weapons.has("pistol"):
+			unlocked_weapons.append("pistol")
+
+		var s0 := String(cfg.get_value("storage", "slot0", ""))
+		var s1 := String(cfg.get_value("storage", "slot1", ""))
+		armory_loadout[0] = s0 if unlocked_weapons.has(s0) else ""
+		armory_loadout[1] = s1 if unlocked_weapons.has(s1) and s1 != armory_loadout[0] else ""
+		armory_loadout[2] = "pistol"
 
 
 func _write_save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("stats", "best_kills", best_kills)
-	cfg.set_value("stats", "best_cash", best_cash)
+	cfg.set_value("storage", "bank_cash", bank_cash)
+	cfg.set_value("storage", "start_medkits", armory_start_medkits)
+	cfg.set_value("storage", "start_armor", armory_start_armor)
+	cfg.set_value("storage", "unlocked", unlocked_weapons)
+	cfg.set_value("storage", "slot0", armory_loadout[0])
+	cfg.set_value("storage", "slot1", armory_loadout[1])
 	cfg.set_value("settings", "sensitivity", cam_sensitivity)
 	cfg.save(SAVE_PATH)
 
 
-func _init_weapons() -> void:
-	weapons = [
-		{
-			"name": "AK-M",
-			"dmg": 26.0,
-			"head_dmg": 62.0,
-			"rate": 0.125,
-			"mag_size": 30,
-			"mag": 30,
-			"reserve": 120,
-			"max_reserve": 210,
-			"reload": 1.3,
-			"pellets": 1,
-			"spread": 0.012,
-			"aim_fov": 46.0,
-			"recoil": 0.68,
-			"barrel_len": 0.68,
-			"accent": Color(0.55, 0.34, 0.16),
-			"auto": true
-		},
-		{
-			"name": "SHOTGUN",
-			"dmg": 18.0,
-			"head_dmg": 32.0,
-			"rate": 0.65,
-			"mag_size": 6,
-			"mag": 6,
-			"reserve": 36,
-			"max_reserve": 66,
-			"reload": 1.55,
-			"pellets": 6,
-			"spread": 0.070,
-			"aim_fov": 54.0,
-			"recoil": 2.1,
-			"barrel_len": 0.60,
-			"accent": Color(0.32, 0.34, 0.38),
-			"auto": false
-		},
-		{
-			"name": "SNIPER",
-			"dmg": 90.0,
-			"head_dmg": 175.0,
-			"rate": 1.0,
-			"mag_size": 5,
-			"mag": 5,
-			"reserve": 25,
-			"max_reserve": 45,
-			"reload": 1.85,
-			"pellets": 1,
-			"spread": 0.001,
-			"aim_fov": 21.0,
-			"recoil": 2.4,
-			"barrel_len": 0.96,
-			"accent": Color(0.18, 0.44, 0.24),
-			"auto": false
-		}
-	]
+func _create_weapon_instance(w_id: String) -> Dictionary:
+	var spec: Dictionary = WEAPON_DB[w_id]
+	return {
+		"id": w_id,
+		"mag": int(spec["mag_size"]),
+		"reserve": int(spec["start_reserve"])
+	}
+
+
+func _get_active_weapon() -> Dictionary:
+	if loadout_slots[current_slot] != null:
+		return loadout_slots[current_slot]
+	current_slot = 2
+	return loadout_slots[2]
 
 
 func _gen_sfx(duration: float, mode: String) -> AudioStreamWAV:
@@ -466,7 +566,11 @@ func _gen_sfx(duration: float, mode: String) -> AudioStreamWAV:
 		var env := pow(maxf(0.0, 1.0 - t / duration), 2.1)
 		var sample := 0.0
 
-		if mode == "rifle":
+		if mode == "pistol":
+			sample = (randf_range(-1.0, 1.0) * 0.55 + sin(TAU * (260.0 - 150.0 * (t / duration)) * t) * 0.55) * env * 0.65
+		elif mode == "smg":
+			sample = (randf_range(-1.0, 1.0) * 0.58 + sin(TAU * (210.0 - 120.0 * (t / duration)) * t) * 0.45) * env * 0.62
+		elif mode == "rifle":
 			sample = (randf_range(-1.0, 1.0) * 0.62 + sin(TAU * (165.0 - 110.0 * (t / duration)) * t) * 0.55) * env * 0.72
 		elif mode == "shotgun":
 			sample = (randf_range(-1.0, 1.0) * 0.75 + sin(TAU * (108.0 - 68.0 * (t / duration)) * t) * 0.72) * pow(maxf(0.0, 1.0 - t / duration), 1.45) * 0.85
@@ -481,8 +585,8 @@ func _gen_sfx(duration: float, mode: String) -> AudioStreamWAV:
 			var c2 := 1.0 if (t > 0.12 and t < 0.165) else 0.0
 			sample = randf_range(-0.6, 0.6) * (c1 + c2) * 0.55
 		elif mode == "pickup":
-			var freq := 680.0 if t < duration * 0.45 else 1020.0
-			sample = sin(TAU * freq * t) * env * 0.55
+			var freq := 680.0 if t < duration * 0.45 else 1040.0
+			sample = sin(TAU * freq * t) * env * 0.58
 
 		var b := int(clampf(sample, -1.0, 1.0) * 127.0)
 		data[i] = b & 0xFF
@@ -496,6 +600,8 @@ func _gen_sfx(duration: float, mode: String) -> AudioStreamWAV:
 
 
 func _init_audio() -> void:
+	sfx_pistol = _gen_sfx(0.09, "pistol")
+	sfx_smg = _gen_sfx(0.08, "smg")
 	sfx_rifle = _gen_sfx(0.11, "rifle")
 	sfx_shotgun = _gen_sfx(0.22, "shotgun")
 	sfx_sniper = _gen_sfx(0.27, "sniper")
@@ -523,9 +629,9 @@ func _play_sfx(stream: AudioStream, vol_db := -4.0) -> void:
 
 func _init_shared_materials() -> void:
 	mat_tier_bodies = [
-		_make_mat(Color(0.68, 0.14, 0.14), 0.78), # Tier 0: Red Street
-		_make_mat(Color(0.76, 0.36, 0.10), 0.72), # Tier 1: Orange Enforcer
-		_make_mat(Color(0.10, 0.22, 0.48), 0.65)  # Tier 2: SWAT Blue
+		_make_mat(Color(0.68, 0.14, 0.14), 0.78),
+		_make_mat(Color(0.76, 0.36, 0.10), 0.72),
+		_make_mat(Color(0.10, 0.22, 0.48), 0.65)
 	]
 	mat_enemy_head = _make_mat(Color(0.76, 0.58, 0.44), 0.80)
 	mat_enemy_dark = _make_mat(Color(0.13, 0.14, 0.17), 0.88)
@@ -536,6 +642,11 @@ func _init_shared_materials() -> void:
 	mat_hp_bg.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat_hp_fill = _make_mat(Color(0.92, 0.18, 0.18), 1.0)
 	mat_hp_fill.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	mat_tracer_player = _make_mat(Color(1.0, 0.90, 0.35), 0.1)
+	mat_tracer_player.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat_tracer_enemy = _make_mat(Color(1.0, 0.25, 0.20), 0.1)
+	mat_tracer_enemy.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 	mat_loot_med = _make_mat(Color(0.16, 0.84, 0.36), 0.35)
 	mat_loot_med.emission_enabled = true
@@ -552,6 +663,29 @@ func _init_shared_materials() -> void:
 	mat_loot_cash = _make_mat(Color(0.32, 0.92, 0.52), 0.30)
 	mat_loot_cash.emission_enabled = true
 	mat_loot_cash.emission = Color(0.16, 0.58, 0.28)
+
+	mat_crate_closed = _make_mat(Color(0.32, 0.38, 0.24), 0.85)
+	mat_crate_opened = _make_mat(Color(0.22, 0.22, 0.24), 0.95)
+	mat_crate_trim = _make_mat(Color(0.96, 0.64, 0.16), 0.40)
+	mat_crate_trim.emission_enabled = true
+	mat_crate_trim.emission = Color(0.55, 0.34, 0.05)
+
+	mat_wpn_glow = _make_mat(Color(0.84, 0.38, 1.0), 0.20)
+	mat_wpn_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat_gun_metal = _make_mat(Color(0.12, 0.13, 0.15), 0.45)
+
+
+func _init_tracer_pool() -> void:
+	var shared_box := BoxMesh.new()
+	shared_box.size = Vector3(0.042, 0.042, 1.0)
+	for i in range(TRACER_POOL_SIZE):
+		var mi := MeshInstance3D.new()
+		mi.mesh = shared_box
+		mi.material_override = mat_tracer_player
+		mi.visible = false
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		tracer_pool.append({"node": mi, "ttl": 0.0, "active": false})
 
 
 func _make_mat(color: Color, roughness := 0.88) -> StandardMaterial3D:
@@ -636,9 +770,14 @@ func _build_city() -> void:
 	var mat_trunk := _make_mat(Color(0.32, 0.21, 0.12), 0.96)
 	var mat_leaf := _make_mat(Color(0.16, 0.40, 0.18), 0.90)
 	var mat_water := _make_mat(Color(0.12, 0.46, 0.64), 0.30)
-	var mat_shop := _make_mat(Color(0.14, 0.78, 0.64), 0.30)
+
+	var mat_shop := _make_mat(Color(0.14, 0.78, 0.68), 0.30)
 	mat_shop.emission_enabled = true
-	mat_shop.emission = Color(0.08, 0.46, 0.38)
+	mat_shop.emission = Color(0.08, 0.46, 0.40)
+
+	var mat_stash := _make_mat(Color(0.98, 0.78, 0.16), 0.25)
+	mat_stash.emission_enabled = true
+	mat_stash.emission = Color(0.62, 0.48, 0.06)
 
 	_add_box(city, Vector3(0, -0.5, 0), Vector3(120, 1, 120), mat_asphalt, true)
 
@@ -652,17 +791,16 @@ func _build_city() -> void:
 	_add_box(city, Vector3(0, 0.78, 0), Vector3(6.2, 0.08, 6.2), mat_water, false)
 	_add_box(city, Vector3(0, 1.8, 0), Vector3(1.6, 2.4, 1.6), mat_ochre, true)
 
-	# GTA Supply Shop Station at Plaza South Edge
+	# South Plaza: Cyan Supply Shop
 	_add_box(city, Vector3(shop_world_pos.x, 0.75, shop_world_pos.z), Vector3(1.6, 1.1, 1.1), mat_roof, true)
 	_add_box(city, Vector3(shop_world_pos.x, 1.45, shop_world_pos.z), Vector3(1.2, 0.25, 0.8), mat_shop, false)
 
+	# North Plaza: Gold Safe Stash Vault
+	_add_box(city, Vector3(stash_world_pos.x, 0.85, stash_world_pos.z), Vector3(1.8, 1.3, 1.2), mat_roof, true)
+	_add_box(city, Vector3(stash_world_pos.x, 1.65, stash_world_pos.z), Vector3(1.4, 0.30, 0.9), mat_stash, false)
+
 	var block_mats := [mat_ochre, mat_cream, mat_terra, mat_stone]
-	var quadrants := [
-		Vector2(-1, -1),
-		Vector2(1, -1),
-		Vector2(-1, 1),
-		Vector2(1, 1)
-	]
+	var quadrants := [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]
 
 	for q_idx in range(quadrants.size()):
 		var q: Vector2 = quadrants[q_idx]
@@ -721,7 +859,6 @@ func _build_player() -> void:
 	var mat_skin := _make_mat(Color(0.76, 0.58, 0.45), 0.82)
 	var mat_visor := _make_mat(Color(0.08, 0.10, 0.13), 0.25)
 	var mat_pack := _make_mat(Color(0.66, 0.26, 0.15), 0.84)
-	var mat_gun := _make_mat(Color(0.11, 0.12, 0.14), 0.45)
 	var mat_flash := _make_mat(Color(1.0, 0.88, 0.25), 0.1)
 	mat_flash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
@@ -755,12 +892,12 @@ func _build_player() -> void:
 	gun_root.rotation.x = deg_to_rad(-90.0)
 	right_arm.add_child(gun_root)
 
-	gun_barrel = _add_box(gun_root, Vector3(0, 0.04, -0.26), Vector3(0.09, 0.11, 0.68), mat_gun, false) as MeshInstance3D
-	gun_accent = _add_box(gun_root, Vector3(0, 0.03, -0.02), Vector3(0.10, 0.11, 0.24), _make_mat(Color(0.55, 0.34, 0.16), 0.75), false) as MeshInstance3D
-	_add_box(gun_root, Vector3(0, -0.06, -0.08), Vector3(0.06, 0.16, 0.09), mat_gun, false)
+	gun_barrel = _add_box(gun_root, Vector3(0, 0.04, -0.20), Vector3(0.08, 0.10, 0.40), mat_gun_metal, false) as MeshInstance3D
+	gun_accent = _add_box(gun_root, Vector3(0, 0.03, -0.02), Vector3(0.09, 0.10, 0.20), _make_mat(Color(0.42, 0.44, 0.48), 0.75), false) as MeshInstance3D
+	_add_box(gun_root, Vector3(0, -0.06, -0.06), Vector3(0.06, 0.15, 0.08), mat_gun_metal, false)
 
 	muzzle_point = Node3D.new()
-	muzzle_point.position = Vector3(0, 0.04, -0.64)
+	muzzle_point.position = Vector3(0, 0.04, -0.45)
 	gun_root.add_child(muzzle_point)
 
 	muzzle_flash = _add_box(muzzle_point, Vector3.ZERO, Vector3(0.16, 0.16, 0.22), mat_flash, false) as MeshInstance3D
@@ -789,26 +926,160 @@ func _build_player() -> void:
 
 
 func _apply_weapon_visuals() -> void:
-	var w := weapons[current_weapon]
-	var blen := float(w["barrel_len"])
+	var w := _get_active_weapon()
+	var spec: Dictionary = WEAPON_DB[String(w["id"])]
+	var blen := float(spec["barrel_len"])
 	var bmesh := gun_barrel.mesh as BoxMesh
 	if bmesh:
-		bmesh.size = Vector3(0.09, 0.11, blen)
+		bmesh.size = Vector3(0.085, 0.105, blen)
 	gun_barrel.position = Vector3(0.0, 0.04, -blen * 0.42)
 	muzzle_point.position = Vector3(0.0, 0.04, -blen * 0.92 - 0.05)
 	var acc_mat := gun_accent.material_override as StandardMaterial3D
 	if acc_mat:
-		acc_mat.albedo_color = w["accent"]
+		acc_mat.albedo_color = spec["accent"]
 
 
-func _select_weapon(idx: int) -> void:
-	if idx == current_weapon or idx < 0 or idx >= weapons.size():
+func _select_slot(idx: int) -> void:
+	if idx < 0 or idx > 2:
+		return
+	if loadout_slots[idx] == null:
+		_show_banner("EMPTY SLOT - FIND WEAPON IN CITY")
+		return
+	if idx == current_slot:
 		return
 	is_reloading = false
 	reload_timer = 0.0
-	current_weapon = idx
+	is_aiming = false
+	_set_panel_bg(aim_btn, Color(0.14, 0.18, 0.24, 0.58))
+	current_slot = idx
 	_apply_weapon_visuals()
 	_play_sfx(sfx_reload, -8.0)
+	_update_hud()
+
+
+func _spawn_ground_weapon(pos: Vector3, w_data: Dictionary) -> void:
+	var w_id := String(w_data["id"])
+	var spec: Dictionary = WEAPON_DB[w_id]
+	var root := Node3D.new()
+	root.position = Vector3(pos.x, 0.58, pos.z)
+	add_child(root)
+
+	var blen := float(spec["barrel_len"]) * 1.25
+	_add_box(root, Vector3(0, 0.08, 0), Vector3(0.14, 0.16, blen), mat_gun_metal, false)
+	_add_box(root, Vector3(0, 0.06, 0.12), Vector3(0.16, 0.15, 0.28), _make_mat(spec["accent"], 0.6), false)
+	_add_box(root, Vector3(0, -0.22, 0), Vector3(0.65, 0.05, 0.65), mat_wpn_glow, false)
+
+	ground_weapons.append({
+		"node": root,
+		"weapon": w_data,
+		"base_y": 0.58,
+		"t": randf() * TAU
+	})
+
+
+func _spawn_search_crate(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = Vector3(pos.x, 0.2, pos.z)
+	add_child(root)
+
+	var body := _add_box(root, Vector3(0, 0.42, 0), Vector3(1.15, 0.84, 0.85), mat_crate_closed, true) as StaticBody3D
+	var body_mesh := body.get_child(1) as MeshInstance3D
+	var trim := _add_box(root, Vector3(0, 0.86, 0), Vector3(1.20, 0.10, 0.90), mat_crate_trim, false) as MeshInstance3D
+
+	search_crates.append({
+		"node": root,
+		"body_mesh": body_mesh,
+		"trim": trim,
+		"pos": Vector3(pos.x, 0.6, pos.z),
+		"opened": false
+	})
+
+
+func _spawn_city_loot_and_crates() -> void:
+	var quadrants := [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]
+
+	# 8 Searchable Crates (2 per quadrant: alley & inner courtyard)
+	for q in quadrants:
+		_spawn_search_crate(Vector3(q.x * 27.0, 0.2, q.y * 19.0))
+		_spawn_search_crate(Vector3(q.x * 35.0, 0.2, q.y * 35.0))
+
+	# 12 Random Ground Spots (RNG: might find weapon, supplies, or NOTHING!)
+	var ground_spots: Array[Vector3] = []
+	for q in quadrants:
+		ground_spots.append(Vector3(q.x * 19.0, 0.2, q.y * 27.0))
+		ground_spots.append(Vector3(q.x * 12.0, 0.2, q.y * 19.0))
+		ground_spots.append(Vector3(q.x * 46.0, 0.2, q.y * 26.0))
+
+	var guaranteed_weapons := 0
+	for spot in ground_spots:
+		var roll := randf()
+		if roll < 0.34:
+			# Intentionally empty spot!
+			continue
+		elif roll < 0.68:
+			var w_id := PRIMARY_IDS[randi_range(0, PRIMARY_IDS.size() - 1)]
+			_spawn_ground_weapon(spot, _create_weapon_instance(w_id))
+			guaranteed_weapons += 1
+		else:
+			_spawn_loot(spot)
+
+	# Guarantee at least 2 weapons somewhere on the map so searching always pays off
+	if guaranteed_weapons < 2:
+		for k in range(2 - guaranteed_weapons):
+			var sp := ground_spots[randi_range(0, ground_spots.size() - 1)]
+			var w_id := PRIMARY_IDS[randi_range(0, PRIMARY_IDS.size() - 1)]
+			_spawn_ground_weapon(sp, _create_weapon_instance(w_id))
+
+
+func _prepare_match_world() -> void:
+	for e in enemies:
+		(e["body"] as CharacterBody3D).queue_free()
+	enemies.clear()
+	for d in dead_enemies:
+		(d["body"] as Node).queue_free()
+	dead_enemies.clear()
+	for pk in pickups:
+		(pk["node"] as Node).queue_free()
+	pickups.clear()
+	for gw in ground_weapons:
+		(gw["node"] as Node).queue_free()
+	ground_weapons.clear()
+	for cr in search_crates:
+		(cr["node"] as Node).queue_free()
+	search_crates.clear()
+	respawn_enemy_timers.clear()
+
+	# Load player's chosen Armory Loadout into the match
+	loadout_slots = [null, null, _create_weapon_instance("pistol")]
+	if armory_loadout[0] != "" and WEAPON_DB.has(armory_loadout[0]):
+		loadout_slots[0] = _create_weapon_instance(armory_loadout[0])
+	if armory_loadout[1] != "" and WEAPON_DB.has(armory_loadout[1]):
+		loadout_slots[1] = _create_weapon_instance(armory_loadout[1])
+
+	current_slot = 0 if loadout_slots[0] != null else (1 if loadout_slots[1] != null else 2)
+	_apply_weapon_visuals()
+
+	player_hp = MAX_HP
+	player_armor = armory_start_armor
+	medkits = armory_start_medkits
+	armor_plates = 0
+	pocket_cash = 0
+	kills = 0
+	wanted_stars = 1
+	is_reloading = false
+	is_healing = false
+	is_aiming = false
+	is_crouching = false
+	auto_sprinting = false
+	visuals.visible = true
+	scope_ctrl.visible = false
+	player.position = Vector3(0.0, 1.0, 14.0)
+	player.velocity = Vector3.ZERO
+	_set_panel_bg(aim_btn, Color(0.14, 0.18, 0.24, 0.58))
+	_set_panel_bg(crouch_btn, Color(0.16, 0.20, 0.26, 0.55))
+
+	_spawn_city_loot_and_crates()
+	_spawn_target_enemies()
 	_update_hud()
 
 
@@ -860,7 +1131,6 @@ func _spawn_enemy() -> void:
 	body.collision_mask = 7
 	add_child(body)
 
-	# Generous hitbox for crisp Sniper & Headshot detection
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.52
@@ -933,13 +1203,13 @@ func _spawn_loot(pos: Vector3) -> void:
 	var roll := randf()
 	var kind := "ammo"
 	var mat := mat_loot_ammo
-	if roll < 0.30:
+	if roll < 0.28:
 		kind = "medkit"
 		mat = mat_loot_med
-	elif roll < 0.58:
-		kind = "armor"
+	elif roll < 0.54:
+		kind = "plate"
 		mat = mat_loot_arm
-	elif roll < 0.80:
+	elif roll < 0.78:
 		kind = "ammo"
 		mat = mat_loot_ammo
 	else:
@@ -949,21 +1219,29 @@ func _spawn_loot(pos: Vector3) -> void:
 	var root := Node3D.new()
 	root.position = Vector3(pos.x, 0.55, pos.z)
 	add_child(root)
-	_add_box(root, Vector3.ZERO, Vector3(0.46, 0.34, 0.46), mat, false)
-	pickups.append({"node": root, "kind": kind, "base_y": 0.55, "t": randf() * TAU, "ttl": 28.0})
+	_add_box(root, Vector3.ZERO, Vector3(0.44, 0.32, 0.44), mat, false)
+	pickups.append({"node": root, "kind": kind, "base_y": 0.55, "t": randf() * TAU, "ttl": 45.0})
 
 
 func _spawn_floating_text(world_pos: Vector3, text_str: String, col: Color, font_sz := 20) -> void:
+	if floating_texts.size() >= 12:
+		var old_lbl: Label = floating_texts[0]["label"]
+		old_lbl.queue_free()
+		floating_texts.remove_at(0)
 	var lbl := _make_hud_label(text_str, font_sz, col)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.size = Vector2(140, 32)
+	lbl.size = Vector2(180, 32)
 	hud_layer_root.add_child(lbl)
-	floating_texts.append({"label": lbl, "world_pos": world_pos, "ttl": 0.72, "max_ttl": 0.72})
+	floating_texts.append({"label": lbl, "world_pos": world_pos, "ttl": 0.75, "max_ttl": 0.75})
 
 
 func _show_banner(msg: String) -> void:
 	banner_label.text = msg
-	banner_timer = 2.0
+	banner_timer = 2.3
+
+
+func _bag_used() -> int:
+	return medkits + armor_plates
 
 
 func _make_circle_panel(sz: Vector2, bg: Color, border_col: Color, text_str := "", font_sz := 18) -> Panel:
@@ -1020,6 +1298,17 @@ func _make_hud_label(text_str: String, font_sz: int, color := Color.WHITE) -> La
 	return lbl
 
 
+func _make_button_panel(sz: Vector2, bg: Color, text_str: String, font_sz := 18, border_col := Color(1, 1, 1, 0.45)) -> Panel:
+	var p := _make_rect_panel(sz, bg, 10, border_col)
+	var lbl := _make_hud_label(text_str, font_sz)
+	lbl.name = "Lbl"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.size = sz
+	p.add_child(lbl)
+	return p
+
+
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -1043,58 +1332,55 @@ func _build_ui() -> void:
 	scope_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer_root.add_child(scope_ctrl)
 
-	# Red screen damage flash
 	damage_overlay = ColorRect.new()
 	damage_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	damage_overlay.color = Color(0.85, 0.08, 0.08, 0.0)
 	damage_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer_root.add_child(damage_overlay)
 
-	# Damage direction arc around crosshair
 	dmg_arc = DamageArcControl.new()
 	dmg_arc.size = Vector2(220, 220)
 	dmg_arc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer_root.add_child(dmg_arc)
 
-	# Top-Left: Minimap + Pause button
+	# Top-Left: Minimap + Pause + BAG
 	minimap = MinimapControl.new()
 	minimap.size = Vector2(138, 138)
 	minimap.building_centers = building_centers
 	minimap.shop_pos = Vector2(shop_world_pos.x, shop_world_pos.z)
+	minimap.stash_pos = Vector2(stash_world_pos.x, stash_world_pos.z)
 	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer_root.add_child(minimap)
 
-	pause_btn = _make_rect_panel(Vector2(48, 48), Color(0.08, 0.10, 0.14, 0.72), 10, Color(1, 1, 1, 0.45))
+	pause_btn = _make_button_panel(Vector2(52, 46), Color(0.08, 0.10, 0.14, 0.74), "||", 19)
 	hud_layer_root.add_child(pause_btn)
-	var p_lbl := _make_hud_label("||", 20)
-	p_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	p_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	p_lbl.size = Vector2(48, 48)
-	pause_btn.add_child(p_lbl)
 
-	# Top-Center: PUBG Compass + GTA Stars + Cash & Kills
+	bag_btn = _make_button_panel(Vector2(92, 52), Color(0.16, 0.34, 0.48, 0.80), "BAG\n1/10", 15, Color(0.65, 0.90, 1.0, 0.80))
+	bag_btn_lbl = bag_btn.get_node("Lbl") as Label
+	hud_layer_root.add_child(bag_btn)
+
+	# Top-Center: Compass + Stars + Pocket Cash & Kills
 	compass = CompassControl.new()
 	compass.size = Vector2(300, 26)
 	compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer_root.add_child(compass)
 
-	stars_label = _make_hud_label("* * * * *", 22, Color(1.0, 0.84, 0.18))
+	stars_label = _make_hud_label("★ ☆ ☆ ☆ ☆", 21, Color(1.0, 0.84, 0.18))
 	stars_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stars_label.size = Vector2(300, 28)
+	stars_label.size = Vector2(340, 26)
 	hud_layer_root.add_child(stars_label)
 
-	cash_kills_label = _make_hud_label("$ 0   |   KILLS: 0", 18, Color(0.70, 0.98, 0.78))
+	cash_kills_label = _make_hud_label("POCKET $0  |  KILLS: 0", 17, Color(0.72, 0.98, 0.78))
 	cash_kills_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cash_kills_label.size = Vector2(300, 26)
+	cash_kills_label.size = Vector2(340, 26)
 	hud_layer_root.add_child(cash_kills_label)
 
-	# Top-Right: Clean FPS
-	fps_label = _make_hud_label("v0.4 | FPS: --", 18, Color(0.92, 0.95, 1.0))
+	fps_label = _make_hud_label("v0.5 | FPS: --", 18, Color(0.92, 0.95, 1.0))
 	fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	fps_label.size = Vector2(180, 28)
 	hud_layer_root.add_child(fps_label)
 
-	# Center Crosshair & Feedback
+	# Crosshair & Center Feedback
 	crosshair_root = Control.new()
 	crosshair_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer_root.add_child(crosshair_root)
@@ -1119,12 +1405,11 @@ func _build_ui() -> void:
 	feedback_label.size = Vector2(280, 34)
 	hud_layer_root.add_child(feedback_label)
 
-	banner_label = _make_hud_label("", 22, Color(0.32, 0.95, 0.80))
+	banner_label = _make_hud_label("", 21, Color(1.0, 0.92, 0.35))
 	banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner_label.size = Vector2(440, 34)
+	banner_label.size = Vector2(540, 34)
 	hud_layer_root.add_child(banner_label)
 
-	# Reload / Medkit Channel Bar
 	action_bar_bg = _make_rect_panel(Vector2(210, 22), Color(0.05, 0.07, 0.10, 0.84), 6, Color(1, 1, 1, 0.35))
 	action_bar_bg.visible = false
 	hud_layer_root.add_child(action_bar_bg)
@@ -1140,7 +1425,7 @@ func _build_ui() -> void:
 	action_bar_lbl.size = Vector2(210, 22)
 	action_bar_bg.add_child(action_bar_lbl)
 
-	# Bottom-Center: Vital Bars (Armor + HP) & 3 Direct Weapon Slots
+	# Bottom-Center: Vital Bars & 3 Weapon Slots (Slot 1, Slot 2, Sidearm)
 	vital_bars = VitalBarsControl.new()
 	vital_bars.size = Vector2(360, 38)
 	vital_bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1149,7 +1434,7 @@ func _build_ui() -> void:
 	for i in range(3):
 		var slot := _make_rect_panel(Vector2(114, 52), Color(0.07, 0.10, 0.15, 0.76), 9, Color(1, 1, 1, 0.32))
 		hud_layer_root.add_child(slot)
-		var sl := _make_hud_label("", 14)
+		var sl := _make_hud_label("", 13)
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		sl.size = Vector2(114, 52)
@@ -1157,20 +1442,15 @@ func _build_ui() -> void:
 		wpn_slots.append(slot)
 		wpn_slot_labels.append(sl)
 
-	# GTA Smart Interact Button (hidden unless near shop)
-	interact_btn = _make_rect_panel(Vector2(250, 50), Color(0.08, 0.56, 0.44, 0.88), 12, Color(0.65, 1.0, 0.88, 0.95))
+	# GTA Smart Context Interact Button
+	interact_btn = _make_button_panel(Vector2(280, 52), Color(0.08, 0.56, 0.44, 0.90), "INTERACT", 17, Color(0.75, 1.0, 0.88, 0.95))
 	interact_btn.visible = false
+	interact_lbl = interact_btn.get_node("Lbl") as Label
 	hud_layer_root.add_child(interact_btn)
-	interact_lbl = _make_hud_label("SUPPLY PACK  ($100)", 18, Color.WHITE)
-	interact_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	interact_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	interact_lbl.size = Vector2(250, 50)
-	interact_btn.add_child(interact_lbl)
 
-	# Left Thumb Controls: Joystick + Auto-Sprint Tag + Medkit + Left Fire
+	# Left Thumb Cluster
 	joy_base = _make_circle_panel(Vector2(162, 162), Color(1, 1, 1, 0.13), Color(1, 1, 1, 0.44))
 	hud_layer_root.add_child(joy_base)
-
 	joy_knob = _make_circle_panel(Vector2(66, 66), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0.90))
 	hud_layer_root.add_child(joy_knob)
 
@@ -1180,161 +1460,349 @@ func _build_ui() -> void:
 	sprint_tag.visible = false
 	hud_layer_root.add_child(sprint_tag)
 
-	medkit_btn = _make_circle_panel(Vector2(76, 76), Color(0.14, 0.62, 0.30, 0.62), Color(0.70, 1.0, 0.78, 0.88), "+HP\n2", 16)
+	medkit_btn = _make_circle_panel(Vector2(76, 76), Color(0.14, 0.62, 0.30, 0.62), Color(0.70, 1.0, 0.78, 0.88), "+HP\n1", 16)
 	hud_layer_root.add_child(medkit_btn)
 	medkit_lbl = medkit_btn.get_node("Lbl") as Label
 
 	left_fire_btn = _make_circle_panel(Vector2(82, 82), Color(0.84, 0.16, 0.16, 0.52), Color(1.0, 0.72, 0.72, 0.82), "FIRE", 17)
 	hud_layer_root.add_child(left_fire_btn)
 
-	# Right Thumb Ergonomic Combat Arc
+	# Right Thumb Combat Arc
 	fire_btn = _make_circle_panel(Vector2(124, 124), Color(0.86, 0.16, 0.16, 0.65), Color(1.0, 0.74, 0.74, 0.92), "FIRE", 24)
 	hud_layer_root.add_child(fire_btn)
-
 	aim_btn = _make_circle_panel(Vector2(86, 86), Color(0.14, 0.18, 0.24, 0.58), Color(1, 1, 1, 0.78), "AIM", 19)
 	hud_layer_root.add_child(aim_btn)
-
 	jump_btn = _make_circle_panel(Vector2(86, 86), Color(0.12, 0.55, 0.85, 0.55), Color(0.7, 0.9, 1.0, 0.86), "JUMP", 17)
 	hud_layer_root.add_child(jump_btn)
-
 	crouch_btn = _make_circle_panel(Vector2(78, 78), Color(0.16, 0.20, 0.26, 0.55), Color(0.82, 0.88, 0.96, 0.78), "DUCK", 16)
 	hud_layer_root.add_child(crouch_btn)
-
 	reload_btn = _make_circle_panel(Vector2(76, 76), Color(0.82, 0.56, 0.12, 0.58), Color(1.0, 0.88, 0.55, 0.86), "R", 24)
 	hud_layer_root.add_child(reload_btn)
 
-	# --- TITLE MENU OVERLAY ---
-	title_overlay = _make_rect_panel(Vector2(500, 320), Color(0.05, 0.07, 0.11, 0.88), 18, Color(0.28, 0.78, 0.96, 0.60))
+	# --- 1. TITLE OVERLAY ---
+	title_overlay = _make_rect_panel(Vector2(560, 350), Color(0.05, 0.07, 0.11, 0.90), 18, Color(0.28, 0.78, 0.96, 0.65))
 	ui_root.add_child(title_overlay)
 
 	var t_name := _make_hud_label("BM: BATTLE CITY", 40, Color(1.0, 0.88, 0.30))
 	t_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_name.position = Vector2(0, 26)
-	t_name.size = Vector2(500, 52)
+	t_name.position = Vector2(0, 22)
+	t_name.size = Vector2(560, 50)
 	title_overlay.add_child(t_name)
 
-	var t_sub := _make_hud_label("v0.4  |  TACTICAL URBAN COMBAT", 17, Color(0.78, 0.88, 0.98))
+	var t_sub := _make_hud_label("v0.5  |  LOOT  •  SURVIVE  •  STASH", 16, Color(0.78, 0.88, 0.98))
 	t_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_sub.position = Vector2(0, 82)
-	t_sub.size = Vector2(500, 28)
+	t_sub.position = Vector2(0, 74)
+	t_sub.size = Vector2(560, 26)
 	title_overlay.add_child(t_sub)
 
-	title_best_lbl = _make_hud_label("BEST: 0 KILLS   |   $ 0", 19, Color(0.55, 0.96, 0.68))
-	title_best_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_best_lbl.position = Vector2(0, 126)
-	title_best_lbl.size = Vector2(500, 32)
-	title_overlay.add_child(title_best_lbl)
+	title_stats_lbl = _make_hud_label("BANK: $0   |   BEST KILLS: 0", 19, Color(0.55, 0.96, 0.68))
+	title_stats_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_stats_lbl.position = Vector2(0, 114)
+	title_stats_lbl.size = Vector2(560, 28)
+	title_overlay.add_child(title_stats_lbl)
 
-	title_play_btn = _make_rect_panel(Vector2(250, 68), Color(0.16, 0.72, 0.36, 0.96), 14, Color(0.75, 1.0, 0.82, 0.90))
+	title_loadout_lbl = _make_hud_label("LOADOUT: [EMPTY]  [EMPTY]  [PISTOL]", 16, Color(0.96, 0.94, 0.72))
+	title_loadout_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_loadout_lbl.position = Vector2(0, 152)
+	title_loadout_lbl.size = Vector2(560, 28)
+	title_overlay.add_child(title_loadout_lbl)
+
+	title_play_btn = _make_button_panel(Vector2(230, 66), Color(0.16, 0.72, 0.36, 0.96), "PLAY", 26, Color(0.75, 1.0, 0.82, 0.92))
 	ui_root.add_child(title_play_btn)
-	var tp_lbl := _make_hud_label("PLAY", 28)
-	tp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	tp_lbl.size = Vector2(250, 68)
-	title_play_btn.add_child(tp_lbl)
 
-	# --- PAUSE / SETTINGS OVERLAY ---
-	pause_overlay = _make_rect_panel(Vector2(440, 310), Color(0.05, 0.07, 0.11, 0.92), 16, Color(1, 1, 1, 0.25))
+	title_armory_btn = _make_button_panel(Vector2(230, 66), Color(0.16, 0.44, 0.72, 0.94), "ARMORY", 23, Color(0.70, 0.90, 1.0, 0.90))
+	ui_root.add_child(title_armory_btn)
+
+	# --- 2. ARMORY / STORAGE OVERLAY ---
+	armory_overlay = _make_rect_panel(Vector2(760, 540), Color(0.05, 0.07, 0.11, 0.95), 18, Color(1.0, 0.84, 0.24, 0.65))
+	armory_overlay.visible = false
+	ui_root.add_child(armory_overlay)
+
+	var ar_title := _make_hud_label("ARMORY & STORAGE", 28, Color(1.0, 0.86, 0.26))
+	ar_title.position = Vector2(26, 20)
+	ar_title.size = Vector2(360, 40)
+	armory_overlay.add_child(ar_title)
+
+	armory_bank_lbl = _make_hud_label("BANK: $0", 24, Color(0.45, 0.98, 0.60))
+	armory_bank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	armory_bank_lbl.position = Vector2(360, 22)
+	armory_bank_lbl.size = Vector2(240, 36)
+	armory_overlay.add_child(armory_bank_lbl)
+
+	armory_back_btn = _make_button_panel(Vector2(124, 46), Color(0.78, 0.24, 0.20, 0.92), "BACK", 19)
+	armory_back_btn.visible = false
+	ui_root.add_child(armory_back_btn)
+
+	for s_i in range(2):
+		var sb_p := _make_button_panel(Vector2(214, 54), Color(0.10, 0.16, 0.24, 0.92), "SLOT %d: EMPTY" % [s_i + 1], 15)
+		sb_p.visible = false
+		ui_root.add_child(sb_p)
+		armory_slot_btns.append(sb_p)
+		armory_slot_lbls.append(sb_p.get_node("Lbl") as Label)
+
+	armory_clear_btn = _make_button_panel(Vector2(122, 54), Color(0.32, 0.22, 0.20, 0.90), "CLEAR", 16)
+	armory_clear_btn.visible = false
+	ui_root.add_child(armory_clear_btn)
+
+	var p_fixed := _make_hud_label("SLOT 3: PISTOL\n(ALWAYS FREE)", 13, Color(0.72, 0.88, 0.98))
+	p_fixed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p_fixed.position = Vector2(598, 86)
+	p_fixed.size = Vector2(142, 48)
+	armory_overlay.add_child(p_fixed)
+
+	for w_i in range(PRIMARY_IDS.size()):
+		var wb := _make_button_panel(Vector2(342, 98), Color(0.09, 0.12, 0.18, 0.94), "", 16)
+		wb.visible = false
+		ui_root.add_child(wb)
+		armory_wpn_btns.append(wb)
+		armory_wpn_lbls.append(wb.get_node("Lbl") as Label)
+
+	armory_med_btn = _make_button_panel(Vector2(342, 54), Color(0.12, 0.44, 0.24, 0.92), "START MEDKITS: 1  (+1 $50)", 16)
+	armory_med_btn.visible = false
+	armory_med_lbl = armory_med_btn.get_node("Lbl") as Label
+	ui_root.add_child(armory_med_btn)
+
+	armory_arm_btn = _make_button_panel(Vector2(342, 54), Color(0.12, 0.36, 0.58, 0.92), "START ARMOR: 0  (+50 $80)", 16)
+	armory_arm_btn.visible = false
+	armory_arm_lbl = armory_arm_btn.get_node("Lbl") as Label
+	ui_root.add_child(armory_arm_btn)
+
+	armory_hint_lbl = _make_hud_label("FIND WEAPONS IN CITY & STORE AT GOLD SAFE STASH TO KEEP FOREVER!", 15, Color(0.95, 0.90, 0.62))
+	armory_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	armory_hint_lbl.position = Vector2(20, 492)
+	armory_hint_lbl.size = Vector2(720, 32)
+	armory_overlay.add_child(armory_hint_lbl)
+
+	# --- 3. IN-GAME BACKPACK (BAG) OVERLAY ---
+	bag_overlay = _make_rect_panel(Vector2(660, 460), Color(0.05, 0.08, 0.12, 0.95), 18, Color(0.32, 0.78, 0.96, 0.70))
+	bag_overlay.visible = false
+	ui_root.add_child(bag_overlay)
+
+	bag_title_lbl = _make_hud_label("BACKPACK  (1 / 10)", 26, Color(0.45, 0.90, 1.0))
+	bag_title_lbl.position = Vector2(24, 20)
+	bag_title_lbl.size = Vector2(300, 36)
+	bag_overlay.add_child(bag_title_lbl)
+
+	bag_cash_lbl = _make_hud_label("POCKET: $0  |  BANK: $0", 18, Color(0.55, 0.98, 0.68))
+	bag_cash_lbl.position = Vector2(24, 58)
+	bag_cash_lbl.size = Vector2(460, 28)
+	bag_overlay.add_child(bag_cash_lbl)
+
+	bag_close_btn = _make_button_panel(Vector2(126, 46), Color(0.16, 0.70, 0.36, 0.95), "CLOSE", 18)
+	bag_close_btn.visible = false
+	ui_root.add_child(bag_close_btn)
+
+	for b_i in range(3):
+		var sl_l := _make_hud_label("SLOT %d: EMPTY" % [b_i + 1], 18)
+		sl_l.position = Vector2(26, 108 + b_i * 52)
+		sl_l.size = Vector2(360, 38)
+		bag_overlay.add_child(sl_l)
+		bag_slot_lbls.append(sl_l)
+
+	for d_i in range(2):
+		var db := _make_button_panel(Vector2(110, 42), Color(0.76, 0.22, 0.18, 0.92), "DROP", 16)
+		db.visible = false
+		ui_root.add_child(db)
+		bag_drop_btns.append(db)
+
+	bag_swap_btn = _make_button_panel(Vector2(146, 44), Color(0.20, 0.42, 0.66, 0.92), "SWAP 1 <-> 2", 15)
+	bag_swap_btn.visible = false
+	ui_root.add_child(bag_swap_btn)
+
+	bag_med_lbl = _make_hud_label("MEDKITS: 1", 20, Color(0.42, 0.96, 0.56))
+	bag_med_lbl.position = Vector2(26, 286)
+	bag_med_lbl.size = Vector2(280, 38)
+	bag_overlay.add_child(bag_med_lbl)
+
+	bag_use_med_btn = _make_button_panel(Vector2(210, 46), Color(0.14, 0.64, 0.32, 0.94), "USE (+50 HP)", 17)
+	bag_use_med_btn.visible = false
+	ui_root.add_child(bag_use_med_btn)
+
+	bag_plate_lbl = _make_hud_label("ARMOR PLATES: 0", 20, Color(0.40, 0.80, 1.0))
+	bag_plate_lbl.position = Vector2(26, 348)
+	bag_plate_lbl.size = Vector2(280, 38)
+	bag_overlay.add_child(bag_plate_lbl)
+
+	bag_use_plate_btn = _make_button_panel(Vector2(210, 46), Color(0.16, 0.50, 0.84, 0.94), "EQUIP (+50 ARMOR)", 16)
+	bag_use_plate_btn.visible = false
+	ui_root.add_child(bag_use_plate_btn)
+
+	var bag_note := _make_hud_label("TIP: VISIT GOLD SAFE STASH AT PLAZA TO SAVE CASH & NEW WEAPONS", 14, Color(1.0, 0.88, 0.42))
+	bag_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bag_note.position = Vector2(20, 416)
+	bag_note.size = Vector2(620, 28)
+	bag_overlay.add_child(bag_note)
+
+	# --- 4. PAUSE OVERLAY ---
+	pause_overlay = _make_rect_panel(Vector2(440, 360), Color(0.05, 0.07, 0.11, 0.94), 16, Color(1, 1, 1, 0.25))
 	pause_overlay.visible = false
 	ui_root.add_child(pause_overlay)
 
 	var pa_title := _make_hud_label("PAUSED", 30, Color(1.0, 0.88, 0.30))
 	pa_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pa_title.position = Vector2(0, 20)
+	pa_title.position = Vector2(0, 18)
 	pa_title.size = Vector2(440, 40)
 	pause_overlay.add_child(pa_title)
 
-	sens_val_lbl = _make_hud_label("SENSITIVITY: 42%", 19)
+	sens_val_lbl = _make_hud_label("SENSITIVITY: 47%", 19)
 	sens_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sens_val_lbl.position = Vector2(0, 82)
-	sens_val_lbl.size = Vector2(440, 30)
+	sens_val_lbl.position = Vector2(0, 74)
+	sens_val_lbl.size = Vector2(440, 28)
 	pause_overlay.add_child(sens_val_lbl)
 
-	sens_minus_btn = _make_rect_panel(Vector2(66, 48), Color(0.20, 0.24, 0.32, 0.95), 10, Color(1, 1, 1, 0.5))
+	sens_minus_btn = _make_button_panel(Vector2(66, 46), Color(0.20, 0.24, 0.32, 0.95), "-", 28)
 	sens_minus_btn.visible = false
 	ui_root.add_child(sens_minus_btn)
-	var sm_l := _make_hud_label("-", 28)
-	sm_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sm_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	sm_l.size = Vector2(66, 48)
-	sens_minus_btn.add_child(sm_l)
 
-	sens_plus_btn = _make_rect_panel(Vector2(66, 48), Color(0.20, 0.24, 0.32, 0.95), 10, Color(1, 1, 1, 0.5))
+	sens_plus_btn = _make_button_panel(Vector2(66, 46), Color(0.20, 0.24, 0.32, 0.95), "+", 28)
 	sens_plus_btn.visible = false
 	ui_root.add_child(sens_plus_btn)
-	var sp_l := _make_hud_label("+", 28)
-	sp_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sp_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	sp_l.size = Vector2(66, 48)
-	sens_plus_btn.add_child(sp_l)
 
-	resume_btn = _make_rect_panel(Vector2(230, 54), Color(0.16, 0.72, 0.36, 0.96), 12)
+	resume_btn = _make_button_panel(Vector2(240, 50), Color(0.16, 0.72, 0.36, 0.96), "RESUME", 21)
 	resume_btn.visible = false
 	ui_root.add_child(resume_btn)
-	var res_l := _make_hud_label("RESUME", 22)
-	res_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	res_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	res_l.size = Vector2(230, 54)
-	resume_btn.add_child(res_l)
 
-	restart_btn = _make_rect_panel(Vector2(230, 50), Color(0.78, 0.24, 0.20, 0.92), 12)
+	pause_armory_btn = _make_button_panel(Vector2(240, 48), Color(0.16, 0.44, 0.72, 0.94), "ARMORY / MENU", 18)
+	pause_armory_btn.visible = false
+	ui_root.add_child(pause_armory_btn)
+
+	restart_btn = _make_button_panel(Vector2(240, 48), Color(0.78, 0.24, 0.20, 0.92), "RESTART MATCH", 18)
 	restart_btn.visible = false
 	ui_root.add_child(restart_btn)
-	var rst_l := _make_hud_label("RESTART", 20)
-	rst_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rst_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	rst_l.size = Vector2(230, 50)
-	restart_btn.add_child(rst_l)
 
-	# --- ELIMINATED OVERLAY ---
-	dead_overlay = _make_rect_panel(Vector2(450, 260), Color(0.06, 0.07, 0.10, 0.92), 16, Color(1.0, 0.30, 0.30, 0.55))
+	# --- 5. ELIMINATED OVERLAY ---
+	dead_overlay = _make_rect_panel(Vector2(520, 270), Color(0.06, 0.07, 0.10, 0.94), 16, Color(1.0, 0.30, 0.30, 0.60))
 	dead_overlay.visible = false
 	ui_root.add_child(dead_overlay)
 
 	var dead_title := _make_hud_label("YOU WERE ELIMINATED", 28, Color(1.0, 0.35, 0.35))
 	dead_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	dead_title.position = Vector2(0, 26)
-	dead_title.size = Vector2(450, 40)
+	dead_title.position = Vector2(0, 24)
+	dead_title.size = Vector2(520, 40)
 	dead_overlay.add_child(dead_title)
 
-	dead_stats_lbl = _make_hud_label("KILLS: 0  |  $ 0", 20, Color(0.95, 0.97, 1.0))
+	dead_stats_lbl = _make_hud_label("KILLS: 0  |  LOST POCKET: $0  |  SAFE BANK: $0", 17, Color(0.95, 0.97, 1.0))
 	dead_stats_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dead_stats_lbl.position = Vector2(0, 82)
-	dead_stats_lbl.size = Vector2(450, 34)
+	dead_stats_lbl.size = Vector2(520, 48)
 	dead_overlay.add_child(dead_stats_lbl)
 
-	respawn_btn = _make_rect_panel(Vector2(230, 62), Color(0.16, 0.72, 0.36, 0.96), 12)
+	respawn_btn = _make_button_panel(Vector2(210, 60), Color(0.16, 0.72, 0.36, 0.96), "PLAY AGAIN", 20)
 	respawn_btn.visible = false
 	ui_root.add_child(respawn_btn)
-	var r_lbl := _make_hud_label("PLAY AGAIN", 22)
-	r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	r_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	r_lbl.size = Vector2(230, 62)
-	respawn_btn.add_child(r_lbl)
 
-	_set_game_state("TITLE")
+	dead_armory_btn = _make_button_panel(Vector2(210, 60), Color(0.16, 0.44, 0.72, 0.94), "ARMORY", 20)
+	dead_armory_btn.visible = false
+	ui_root.add_child(dead_armory_btn)
+
+
+func _refresh_title_ui() -> void:
+	title_stats_lbl.text = "SAFE BANK: $%d   |   BEST KILLS: %d" % [bank_cash, best_kills]
+	var s0 := "EMPTY" if armory_loadout[0] == "" else String(WEAPON_DB[armory_loadout[0]]["name"])
+	var s1 := "EMPTY" if armory_loadout[1] == "" else String(WEAPON_DB[armory_loadout[1]]["name"])
+	title_loadout_lbl.text = "LOADOUT: [%s]  [%s]  [PISTOL]" % [s0, s1]
+
+
+func _refresh_armory_ui() -> void:
+	armory_bank_lbl.text = "BANK: $%d" % bank_cash
+	for s_i in range(2):
+		var wid := armory_loadout[s_i]
+		var wname := "EMPTY" if wid == "" else String(WEAPON_DB[wid]["name"])
+		armory_slot_lbls[s_i].text = "SLOT %d: %s" % [s_i + 1, wname]
+		var active := (s_i == armory_selected_slot)
+		_set_panel_bg(armory_slot_btns[s_i], Color(0.16, 0.42, 0.62, 0.95) if active else Color(0.10, 0.14, 0.20, 0.90), Color(1.0, 0.86, 0.25, 1.0) if active else Color(1, 1, 1, 0.32))
+
+	for w_i in range(PRIMARY_IDS.size()):
+		var wid := PRIMARY_IDS[w_i]
+		var spec: Dictionary = WEAPON_DB[wid]
+		var owned := unlocked_weapons.has(wid)
+		var equipped := (armory_loadout[0] == wid or armory_loadout[1] == wid)
+		var wname := String(spec["name"])
+		var dmg := int(spec["dmg"])
+		var price := int(spec["price"])
+
+		if owned:
+			var tag := "EQUIPPED" if equipped else ("TAP TO EQUIP SLOT %d" % [armory_selected_slot + 1])
+			armory_wpn_lbls[w_i].text = "%s   (DMG %d)\n[OWNED]  %s" % [wname, dmg, tag]
+			_set_panel_bg(armory_wpn_btns[w_i], Color(0.14, 0.42, 0.28, 0.94) if equipped else Color(0.10, 0.22, 0.34, 0.94), Color(0.45, 1.0, 0.65, 0.95) if equipped else Color(0.65, 0.86, 1.0, 0.65))
+		else:
+			armory_wpn_lbls[w_i].text = "%s   (DMG %d)\nLOCKED - BUY $%d OR FIND IN CITY" % [wname, dmg, price]
+			_set_panel_bg(armory_wpn_btns[w_i], Color(0.16, 0.14, 0.16, 0.92), Color(1.0, 0.68, 0.24, 0.72) if bank_cash >= price else Color(1, 1, 1, 0.22))
+
+	armory_med_lbl.text = "START MEDKITS: %d/5  (+1 $50)" % armory_start_medkits
+	armory_arm_lbl.text = "START ARMOR: %d/100  (+50 $80)" % armory_start_armor
+
+
+func _refresh_bag_ui() -> void:
+	bag_title_lbl.text = "BACKPACK  (%d / %d)" % [_bag_used(), MAX_BAG_ITEMS]
+	bag_cash_lbl.text = "POCKET: $%d (UNSAFE)   |   BANK: $%d" % [pocket_cash, bank_cash]
+
+	for i in range(3):
+		if loadout_slots[i] == null:
+			bag_slot_lbls[i].text = "SLOT %d:  [ EMPTY ]" % [i + 1]
+		else:
+			var w: Dictionary = loadout_slots[i]
+			var spec: Dictionary = WEAPON_DB[String(w["id"])]
+			var suf := "  (FIXED)" if i == 2 else ""
+			bag_slot_lbls[i].text = "SLOT %d:  %s  (%d / %d)%s" % [i + 1, String(spec["name"]), int(w["mag"]), int(w["reserve"]), suf]
+
+	bag_drop_btns[0].visible = (game_state == "BAG" and loadout_slots[0] != null)
+	bag_drop_btns[1].visible = (game_state == "BAG" and loadout_slots[1] != null)
+	bag_med_lbl.text = "MEDKITS:  %d" % medkits
+	bag_plate_lbl.text = "ARMOR PLATES:  %d" % armor_plates
 
 
 func _set_game_state(new_state: String) -> void:
 	game_state = new_state
 	var is_playing := (game_state == "PLAYING")
-	hud_layer_root.visible = (game_state != "TITLE")
-
-	title_overlay.visible = (game_state == "TITLE")
-	title_play_btn.visible = (game_state == "TITLE")
-	title_best_lbl.text = "BEST: %d KILLS   |   $ %d" % [best_kills, best_cash]
-
+	var is_title := (game_state == "TITLE")
+	var is_armory := (game_state == "ARMORY")
+	var is_bag := (game_state == "BAG")
 	var is_paused := (game_state == "PAUSED")
+	var is_dead := (game_state == "DEAD")
+
+	hud_layer_root.visible = (not is_title and not is_armory)
+
+	title_overlay.visible = is_title
+	title_play_btn.visible = is_title
+	title_armory_btn.visible = is_title
+	if is_title:
+		_refresh_title_ui()
+
+	armory_overlay.visible = is_armory
+	armory_back_btn.visible = is_armory
+	armory_clear_btn.visible = is_armory
+	armory_med_btn.visible = is_armory
+	armory_arm_btn.visible = is_armory
+	for b in armory_slot_btns:
+		b.visible = is_armory
+	for wb in armory_wpn_btns:
+		wb.visible = is_armory
+	if is_armory:
+		_refresh_armory_ui()
+
+	bag_overlay.visible = is_bag
+	bag_close_btn.visible = is_bag
+	bag_swap_btn.visible = is_bag
+	bag_use_med_btn.visible = is_bag
+	bag_use_plate_btn.visible = is_bag
+	bag_drop_btns[0].visible = false
+	bag_drop_btns[1].visible = false
+	if is_bag:
+		_refresh_bag_ui()
+
 	pause_overlay.visible = is_paused
 	sens_minus_btn.visible = is_paused
 	sens_plus_btn.visible = is_paused
 	resume_btn.visible = is_paused
+	pause_armory_btn.visible = is_paused
 	restart_btn.visible = is_paused
-	sens_val_lbl.text = "SENSITIVITY: %d%%" % int(round((cam_sensitivity / 0.0090) * 100.0))
+	if is_paused:
+		sens_val_lbl.text = "SENSITIVITY: %d%%" % int(round((cam_sensitivity / 0.0090) * 100.0))
 
-	var is_dead := (game_state == "DEAD")
 	dead_overlay.visible = is_dead
 	respawn_btn.visible = is_dead
+	dead_armory_btn.visible = is_dead
 
 	if not is_playing:
 		is_firing = false
@@ -1344,7 +1812,7 @@ func _set_game_state(new_state: String) -> void:
 		fire_touch_index = -1
 		jump_touch_index = -1
 		auto_sprinting = false
-		if is_dead:
+		if is_dead or is_title or is_armory:
 			is_aiming = false
 			visuals.visible = true
 			scope_ctrl.visible = false
@@ -1357,28 +1825,25 @@ func _layout_ui() -> void:
 
 	minimap.position = Vector2(18.0, 16.0)
 	pause_btn.position = Vector2(166.0, 18.0)
+	bag_btn.position = Vector2(166.0, 74.0)
 
 	compass.position = Vector2(cx - 150.0, 12.0)
-	stars_label.position = Vector2(cx - 150.0, 42.0)
-	cash_kills_label.position = Vector2(cx - 150.0, 68.0)
-
+	stars_label.position = Vector2(cx - 170.0, 42.0)
+	cash_kills_label.position = Vector2(cx - 170.0, 68.0)
 	fps_label.position = Vector2(vp.x - 196.0, 14.0)
 
 	crosshair_root.position = Vector2(cx, cy)
 	dmg_arc.position = Vector2(cx - 110.0, cy - 110.0)
 	feedback_label.position = Vector2(cx - 140.0, cy - 64.0)
-	banner_label.position = Vector2(cx - 220.0, 108.0)
+	banner_label.position = Vector2(cx - 270.0, 108.0)
 	action_bar_bg.position = Vector2(cx - 105.0, cy + 54.0)
 
-	# Bottom-center Vital Bars & 3 Weapon Slots
 	vital_bars.position = Vector2(cx - 180.0, vp.y - 110.0)
 	var slot_start_x := cx - 180.0
 	for i in range(3):
 		wpn_slots[i].position = Vector2(slot_start_x + float(i) * 123.0, vp.y - 64.0)
+	interact_btn.position = Vector2(cx - 140.0, vp.y - 176.0)
 
-	interact_btn.position = Vector2(cx - 125.0, vp.y - 176.0)
-
-	# Left thumb cluster
 	joy_base.position = Vector2(54.0, vp.y - 208.0)
 	joy_center = joy_base.position + joy_base.size * 0.5
 	if joy_touch_index == -1:
@@ -1387,28 +1852,56 @@ func _layout_ui() -> void:
 	medkit_btn.position = Vector2(236.0, vp.y - 166.0)
 	left_fire_btn.position = Vector2(54.0, vp.y - 314.0)
 
-	# Right thumb combat arc
 	fire_btn.position = Vector2(vp.x - 182.0, vp.y - 196.0)
 	aim_btn.position = Vector2(vp.x - 122.0, vp.y - 310.0)
 	reload_btn.position = Vector2(vp.x - 226.0, vp.y - 300.0)
 	jump_btn.position = Vector2(vp.x - 294.0, vp.y - 216.0)
 	crouch_btn.position = Vector2(vp.x - 282.0, vp.y - 116.0)
 
-	# Centered overlays
-	var t_pos := Vector2(cx - 250.0, cy - 160.0)
+	# Title Overlay
+	var t_pos := Vector2(cx - 280.0, cy - 175.0)
 	title_overlay.position = t_pos
-	title_play_btn.position = Vector2(cx - 125.0, t_pos.y + 206.0)
+	title_play_btn.position = Vector2(cx - 244.0, t_pos.y + 224.0)
+	title_armory_btn.position = Vector2(cx + 14.0, t_pos.y + 224.0)
 
-	var p_pos := Vector2(cx - 220.0, cy - 155.0)
+	# Armory Overlay
+	var a_pos := Vector2(cx - 380.0, cy - 270.0)
+	armory_overlay.position = a_pos
+	armory_back_btn.position = Vector2(a_pos.x + 612.0, a_pos.y + 18.0)
+	armory_slot_btns[0].position = Vector2(a_pos.x + 24.0, a_pos.y + 82.0)
+	armory_slot_btns[1].position = Vector2(a_pos.x + 248.0, a_pos.y + 82.0)
+	armory_clear_btn.position = Vector2(a_pos.x + 472.0, a_pos.y + 82.0)
+	for w_i in range(4):
+		var col_i := w_i % 2
+		var row_i := w_i / 2
+		armory_wpn_btns[w_i].position = Vector2(a_pos.x + 24.0 + float(col_i) * 370.0, a_pos.y + 158.0 + float(row_i) * 116.0)
+	armory_med_btn.position = Vector2(a_pos.x + 24.0, a_pos.y + 412.0)
+	armory_arm_btn.position = Vector2(a_pos.x + 394.0, a_pos.y + 412.0)
+
+	# Bag Overlay
+	var b_pos := Vector2(cx - 330.0, cy - 230.0)
+	bag_overlay.position = b_pos
+	bag_close_btn.position = Vector2(b_pos.x + 510.0, b_pos.y + 18.0)
+	bag_drop_btns[0].position = Vector2(b_pos.x + 400.0, b_pos.y + 104.0)
+	bag_drop_btns[1].position = Vector2(b_pos.x + 400.0, b_pos.y + 156.0)
+	bag_swap_btn.position = Vector2(b_pos.x + 492.0, b_pos.y + 210.0)
+	bag_use_med_btn.position = Vector2(b_pos.x + 420.0, b_pos.y + 282.0)
+	bag_use_plate_btn.position = Vector2(b_pos.x + 420.0, b_pos.y + 344.0)
+
+	# Pause Overlay
+	var p_pos := Vector2(cx - 220.0, cy - 180.0)
 	pause_overlay.position = p_pos
-	sens_minus_btn.position = Vector2(cx - 140.0, p_pos.y + 116.0)
-	sens_plus_btn.position = Vector2(cx + 74.0, p_pos.y + 116.0)
-	resume_btn.position = Vector2(cx - 115.0, p_pos.y + 184.0)
-	restart_btn.position = Vector2(cx - 115.0, p_pos.y + 246.0)
+	sens_minus_btn.position = Vector2(cx - 140.0, p_pos.y + 108.0)
+	sens_plus_btn.position = Vector2(cx + 74.0, p_pos.y + 108.0)
+	resume_btn.position = Vector2(cx - 120.0, p_pos.y + 172.0)
+	pause_armory_btn.position = Vector2(cx - 120.0, p_pos.y + 234.0)
+	restart_btn.position = Vector2(cx - 120.0, p_pos.y + 294.0)
 
-	var d_pos := Vector2(cx - 225.0, cy - 130.0)
+	# Dead Overlay
+	var d_pos := Vector2(cx - 260.0, cy - 135.0)
 	dead_overlay.position = d_pos
-	respawn_btn.position = Vector2(cx - 115.0, d_pos.y + 158.0)
+	respawn_btn.position = Vector2(cx - 222.0, d_pos.y + 174.0)
+	dead_armory_btn.position = Vector2(cx + 12.0, d_pos.y + 174.0)
 
 
 func _set_panel_bg(p: Panel, col: Color, border_col := Color(-1, 0, 0, 0)) -> void:
@@ -1430,19 +1923,25 @@ func _update_hud() -> void:
 	for s in range(5):
 		star_str += "★ " if s < wanted_stars else "☆ "
 	stars_label.text = star_str.strip_edges()
-	cash_kills_label.text = "$ %d   |   KILLS: %d" % [cash, kills]
+	cash_kills_label.text = "POCKET $%d  |  KILLS: %d" % [pocket_cash, kills]
 
+	bag_btn_lbl.text = "BAG\n%d/%d" % [_bag_used(), MAX_BAG_ITEMS]
 	medkit_lbl.text = "+HP\n%d" % medkits
 	_set_panel_bg(medkit_btn, Color(0.14, 0.62, 0.30, 0.66) if medkits > 0 else Color(0.16, 0.18, 0.20, 0.45))
 
 	for i in range(3):
-		var w := weapons[i]
-		var active := (i == current_weapon)
-		wpn_slot_labels[i].text = "%s\n%d / %d" % [String(w["name"]), int(w["mag"]), int(w["reserve"])]
-		if active:
-			_set_panel_bg(wpn_slots[i], Color(0.14, 0.38, 0.56, 0.90), Color(1.0, 0.86, 0.28, 0.98))
+		var active := (i == current_slot)
+		if loadout_slots[i] == null:
+			wpn_slot_labels[i].text = "[%d]\nEMPTY" % [i + 1]
+			_set_panel_bg(wpn_slots[i], Color(0.06, 0.08, 0.11, 0.56), Color(1, 1, 1, 0.18))
 		else:
-			_set_panel_bg(wpn_slots[i], Color(0.07, 0.10, 0.15, 0.72), Color(1, 1, 1, 0.28))
+			var w: Dictionary = loadout_slots[i]
+			var spec: Dictionary = WEAPON_DB[String(w["id"])]
+			wpn_slot_labels[i].text = "%s\n%d / %d" % [String(spec["name"]), int(w["mag"]), int(w["reserve"])]
+			if active:
+				_set_panel_bg(wpn_slots[i], Color(0.14, 0.38, 0.56, 0.90), Color(1.0, 0.86, 0.28, 0.98))
+			else:
+				_set_panel_bg(wpn_slots[i], Color(0.07, 0.10, 0.15, 0.74), Color(1, 1, 1, 0.30))
 
 
 func _update_joystick(touch_pos: Vector2) -> void:
@@ -1452,18 +1951,20 @@ func _update_joystick(touch_pos: Vector2) -> void:
 
 
 func _start_reload() -> void:
-	var w := weapons[current_weapon]
-	if is_reloading or int(w["mag"]) >= int(w["mag_size"]) or int(w["reserve"]) <= 0:
+	var w := _get_active_weapon()
+	var spec: Dictionary = WEAPON_DB[String(w["id"])]
+	if is_reloading or int(w["mag"]) >= int(spec["mag_size"]) or int(w["reserve"]) <= 0:
 		return
 	is_healing = false
 	is_reloading = true
-	reload_timer = float(w["reload"])
+	reload_timer = float(spec["reload"])
 	_play_sfx(sfx_reload, -6.0)
 
 
 func _finish_reload() -> void:
-	var w := weapons[current_weapon]
-	var needed := int(w["mag_size"]) - int(w["mag"])
+	var w := _get_active_weapon()
+	var spec: Dictionary = WEAPON_DB[String(w["id"])]
+	var needed := int(spec["mag_size"]) - int(w["mag"])
 	var take := mini(needed, int(w["reserve"]))
 	w["mag"] = int(w["mag"]) + take
 	w["reserve"] = int(w["reserve"]) - take
@@ -1490,60 +1991,213 @@ func _finish_heal() -> void:
 		_update_hud()
 
 
-func _buy_supply_pack() -> void:
-	if cash < 100:
-		_show_banner("NEED $100 FOR SUPPLY PACK")
+func _use_armor_plate_now() -> void:
+	if armor_plates <= 0 or player_armor >= MAX_ARMOR:
 		return
-	cash -= 100
+	armor_plates -= 1
 	player_armor = mini(MAX_ARMOR, player_armor + 50)
-	medkits = mini(5, medkits + 1)
-	for w in weapons:
-		w["reserve"] = mini(int(w["max_reserve"]), int(w["reserve"]) + int(w["mag_size"]) * 2)
+	_play_sfx(sfx_pickup, -3.0)
+	_update_hud()
+	if game_state == "BAG":
+		_refresh_bag_ui()
+
+
+func _drop_weapon_from_slot(slot_idx: int) -> void:
+	if slot_idx < 0 or slot_idx > 1 or loadout_slots[slot_idx] == null:
+		return
+	var w: Dictionary = loadout_slots[slot_idx]
+	loadout_slots[slot_idx] = null
+	var fwd := -cam_pivot.global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.01:
+		fwd = Vector3.FORWARD
+	var drop_pos := player.global_position + fwd.normalized() * 1.8
+	_spawn_ground_weapon(drop_pos, w)
+	if current_slot == slot_idx:
+		current_slot = 0 if loadout_slots[0] != null else (1 if loadout_slots[1] != null else 2)
+		_apply_weapon_visuals()
+	_play_sfx(sfx_reload, -6.0)
+	_update_hud()
+	if game_state == "BAG":
+		_refresh_bag_ui()
+
+
+func _interact_take_weapon(gw: Dictionary) -> void:
+	var w_data: Dictionary = gw["weapon"]
+	var w_id := String(w_data["id"])
+	var w_name := String(WEAPON_DB[w_id]["name"])
+	var drop_pos := (gw["node"] as Node3D).global_position
+
+	(gw["node"] as Node3D).queue_free()
+	ground_weapons.erase(gw)
+
+	var target_slot := -1
+	if loadout_slots[0] == null:
+		target_slot = 0
+	elif loadout_slots[1] == null:
+		target_slot = 1
+	else:
+		target_slot = current_slot if (current_slot == 0 or current_slot == 1) else 0
+		var old_w: Dictionary = loadout_slots[target_slot]
+		_spawn_ground_weapon(drop_pos, old_w)
+
+	loadout_slots[target_slot] = w_data
+	current_slot = target_slot
+	is_reloading = false
+	_apply_weapon_visuals()
+	_play_sfx(sfx_pickup, -3.0)
+	var hint := " (STASH AT PLAZA TO KEEP!)" if not unlocked_weapons.has(w_id) else ""
+	_show_banner("EQUIPPED %s%s" % [w_name, hint])
+	_update_hud()
+
+
+func _interact_open_crate(cr: Dictionary) -> void:
+	if bool(cr["opened"]):
+		return
+	cr["opened"] = true
+	(cr["body_mesh"] as MeshInstance3D).material_override = mat_crate_opened
+	(cr["trim"] as MeshInstance3D).visible = false
+
+	var c_pos: Vector3 = cr["pos"]
+	var roll := randf()
+	if roll < 0.30:
+		# Nothing inside!
+		_play_sfx(sfx_reload, -8.0)
+		_show_banner("EMPTY CRATE! NOTHING INSIDE")
+		_spawn_floating_text(c_pos + Vector3(0, 0.8, 0), "EMPTY!", Color(0.80, 0.80, 0.84), 20)
+	elif roll < 0.62:
+		var w_id := PRIMARY_IDS[randi_range(0, PRIMARY_IDS.size() - 1)]
+		var w_name := String(WEAPON_DB[w_id]["name"])
+		var dir_to_p := (player.global_position - c_pos)
+		dir_to_p.y = 0.0
+		var offset := dir_to_p.normalized() * 1.35 if dir_to_p.length() > 0.1 else Vector3(0, 0, 1.35)
+		_spawn_ground_weapon(c_pos + offset, _create_weapon_instance(w_id))
+		_play_sfx(sfx_pickup, -2.0)
+		_show_banner("FOUND %s IN CRATE!" % w_name)
+	elif roll < 0.85:
+		var sub := randf()
+		if sub < 0.40 and _bag_used() < MAX_BAG_ITEMS:
+			medkits += 1
+			_show_banner("FOUND +1 MEDKIT!")
+		elif sub < 0.75 and _bag_used() < MAX_BAG_ITEMS:
+			armor_plates += 1
+			_show_banner("FOUND +1 ARMOR PLATE!")
+		else:
+			var w := _get_active_weapon()
+			var spec: Dictionary = WEAPON_DB[String(w["id"])]
+			w["reserve"] = mini(int(spec["max_reserve"]), int(w["reserve"]) + int(spec["mag_size"]) * 2)
+			_show_banner("FOUND AMMO BOX!")
+		_play_sfx(sfx_pickup, -3.0)
+		_update_hud()
+	else:
+		var bonus := randi_range(75, 130)
+		pocket_cash += bonus
+		_play_sfx(sfx_pickup, -2.0)
+		_show_banner("FOUND CASH STASH +$%d!" % bonus)
+		_update_hud()
+
+
+func _interact_safe_stash() -> void:
+	var banked_now := pocket_cash
+	bank_cash += pocket_cash
+	pocket_cash = 0
+
+	var new_unlocks: Array[String] = []
+	for i in range(2):
+		if loadout_slots[i] != null:
+			var wid := String(loadout_slots[i]["id"])
+			if not unlocked_weapons.has(wid):
+				unlocked_weapons.append(wid)
+				new_unlocks.append(String(WEAPON_DB[wid]["name"]))
+
+	if banked_now == 0 and new_unlocks.is_empty():
+		_show_banner("SAFE STASH: NOTHING NEW TO SAVE")
+		return
+
+	_write_save()
+	_play_sfx(sfx_pickup, -1.0)
+	if not new_unlocks.is_empty():
+		_show_banner("STORED! +$%d BANKED  |  UNLOCKED: %s" % [banked_now, ", ".join(new_unlocks)])
+	else:
+		_show_banner("SAFE STASH: +$%d BANKED SAFELY!" % banked_now)
+	_update_hud()
+
+
+func _interact_supply_shop() -> void:
+	if pocket_cash < 100:
+		_show_banner("NEED $100 POCKET CASH FOR SUPPLY PACK")
+		return
+	pocket_cash -= 100
+	player_armor = mini(MAX_ARMOR, player_armor + 50)
+	if _bag_used() < MAX_BAG_ITEMS:
+		medkits += 1
+	for i in range(3):
+		if loadout_slots[i] != null:
+			var w: Dictionary = loadout_slots[i]
+			var spec: Dictionary = WEAPON_DB[String(w["id"])]
+			w["reserve"] = mini(int(spec["max_reserve"]), int(w["reserve"]) + int(spec["mag_size"]) * 2)
 	_play_sfx(sfx_pickup, -2.0)
 	_show_banner("SUPPLY PACK ACQUIRED!")
 	_update_hud()
 
 
-func _spawn_tracer(from_pos: Vector3, to_pos: Vector3, col: Color) -> void:
+func _execute_smart_interact() -> void:
+	if interact_mode == "weapon" and not interact_target.is_empty():
+		_interact_take_weapon(interact_target)
+	elif interact_mode == "crate" and not interact_target.is_empty():
+		_interact_open_crate(interact_target)
+	elif interact_mode == "stash":
+		_interact_safe_stash()
+	elif interact_mode == "shop":
+		_interact_supply_shop()
+
+
+func _spawn_tracer(from_pos: Vector3, to_pos: Vector3, is_player: bool) -> void:
 	var diff := to_pos - from_pos
 	var dist := diff.length()
 	if dist < 0.05:
 		return
-	var mi := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.04, 0.04, dist)
-	mi.mesh = box
-	var mat := _make_mat(col, 0.1)
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mi.material_override = mat
-	add_child(mi)
+	var slot: Dictionary = tracer_pool[tracer_cursor]
+	tracer_cursor = (tracer_cursor + 1) % TRACER_POOL_SIZE
+	var mi: MeshInstance3D = slot["node"]
+	mi.material_override = mat_tracer_player if is_player else mat_tracer_enemy
 
 	var dir := diff / dist
 	var up_vec := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
 	mi.global_position = (from_pos + to_pos) * 0.5
 	mi.basis = Basis.looking_at(dir, up_vec)
-	tracers.append({"node": mi, "ttl": 0.06})
+	mi.scale = Vector3(1.0, 1.0, dist)
+	mi.visible = true
+	slot["ttl"] = 0.06
+	slot["active"] = true
 
 
 func _fire_player_weapon() -> void:
 	if is_reloading or game_state != "PLAYING":
 		return
-	var w := weapons[current_weapon]
+	var w := _get_active_weapon()
+	var w_id := String(w["id"])
+	var spec: Dictionary = WEAPON_DB[w_id]
 	if int(w["mag"]) <= 0:
 		_start_reload()
 		return
 
 	is_healing = false
 	w["mag"] = int(w["mag"]) - 1
-	fire_cooldown = float(w["rate"])
+	fire_cooldown = float(spec["rate"])
 	combat_stance_timer = 0.80
 	muzzle_timer = 0.05
-	muzzle_flash.visible = not (is_aiming and current_weapon == 2)
+	var sniper_scoped := (is_aiming and w_id == "sniper")
+	muzzle_flash.visible = not sniper_scoped
 	_update_hud()
 
-	if current_weapon == 0:
+	if w_id == "pistol":
+		_play_sfx(sfx_pistol, -5.0)
+	elif w_id == "smg":
+		_play_sfx(sfx_smg, -6.0)
+	elif w_id == "akm":
 		_play_sfx(sfx_rifle, -5.0)
-	elif current_weapon == 1:
+	elif w_id == "shotgun":
 		_play_sfx(sfx_shotgun, -2.0)
 	else:
 		_play_sfx(sfx_sniper, -2.0)
@@ -1551,12 +2205,12 @@ func _fire_player_weapon() -> void:
 	var cam_fwd := -cam.global_transform.basis.z
 	var cam_right := cam.global_transform.basis.x
 	var cam_up := cam.global_transform.basis.y
-	var start_offset := 0.25 if (is_aiming and current_weapon == 2) else maxf(0.3, spring_arm.get_hit_length() - 0.1)
+	var start_offset := 0.25 if sniper_scoped else maxf(0.3, spring_arm.get_hit_length() - 0.1)
 	var ray_from := cam.global_position + cam_fwd * start_offset
 	var space := get_world_3d().direct_space_state
 
-	var pellets := int(w["pellets"])
-	var spread := float(w["spread"]) * (0.52 if is_aiming else 1.0) * (0.65 if is_crouching else 1.0)
+	var pellets := int(spec["pellets"])
+	var spread := float(spec["spread"]) * (0.52 if is_aiming else 1.0) * (0.65 if is_crouching else 1.0)
 	var any_hit := false
 	var any_hs := false
 
@@ -1578,24 +2232,24 @@ func _fire_player_weapon() -> void:
 				if not bool(e_data["dead"]):
 					var e_body: CharacterBody3D = e_data["body"]
 					var headshot := hit_pos.y >= e_body.global_position.y + 1.32
-					var dmg := float(w["head_dmg"]) if headshot else float(w["dmg"])
+					var dmg := float(spec["head_dmg"]) if headshot else float(spec["dmg"])
 					_damage_enemy(e_data, dmg, headshot, hit_pos)
 					any_hit = true
 					if headshot:
 						any_hs = true
 
-		var tracer_start := (cam.global_position + cam_fwd * 0.6 - cam_up * 0.12) if (is_aiming and current_weapon == 2) else muzzle_point.global_position
-		_spawn_tracer(tracer_start, hit_pos, Color(1.0, 0.90, 0.35))
+		var tracer_start := (cam.global_position + cam_fwd * 0.6 - cam_up * 0.12) if sniper_scoped else muzzle_point.global_position
+		_spawn_tracer(tracer_start, hit_pos, true)
 
 	if any_hs:
 		_play_sfx(sfx_headshot, -3.0)
 	elif any_hit:
 		_play_sfx(sfx_hit, -5.0)
 
-	var rec := float(w["recoil"]) * (0.65 if is_aiming else 1.0) * (0.68 if is_crouching else 1.0)
+	var rec := float(spec["recoil"]) * (0.65 if is_aiming else 1.0) * (0.68 if is_crouching else 1.0)
 	cam_pitch = clampf(cam_pitch + deg_to_rad(rec), deg_to_rad(-55.0), deg_to_rad(25.0))
 
-	if not bool(w["auto"]):
+	if not bool(spec["auto"]):
 		is_firing = false
 
 	if int(w["mag"]) == 0 and int(w["reserve"]) > 0:
@@ -1631,7 +2285,6 @@ func _damage_enemy(e_data: Dictionary, dmg: float, headshot: bool, hit_pos: Vect
 	hit_is_headshot = headshot
 	feedback_label.text = "HEADSHOT!" if headshot else ""
 
-	# Free Fire style floating damage numbers
 	var num_col := Color(1.0, 0.84, 0.16) if headshot else Color(1.0, 1.0, 1.0)
 	_spawn_floating_text(hit_pos + Vector3(0, 0.25, 0), "%d%s" % [int(dmg), "!" if headshot else ""], num_col, 24 if headshot else 18)
 
@@ -1648,14 +2301,18 @@ func _damage_enemy(e_data: Dictionary, dmg: float, headshot: bool, hit_pos: Vect
 		dead_enemies.append({"body": b, "visuals": e_data["visuals"], "ttl": 1.1})
 
 		kills += 1
-		var reward := int(e_data["cash"])
-		cash += reward
-		if kills > best_kills or cash > best_cash:
-			best_kills = maxi(best_kills, kills)
-			best_cash = maxi(best_cash, cash)
+		pocket_cash += int(e_data["cash"])
+		if kills > best_kills:
+			best_kills = kills
 			_write_save()
 
-		_spawn_loot(b.global_position)
+		# Chance to drop a primary weapon or regular supplies
+		if randf() < 0.20:
+			var drop_wid := PRIMARY_IDS[randi_range(0, PRIMARY_IDS.size() - 1)]
+			_spawn_ground_weapon(b.global_position, _create_weapon_instance(drop_wid))
+		else:
+			_spawn_loot(b.global_position)
+
 		_check_wanted_level()
 		respawn_enemy_timers.append(2.8)
 		_update_hud()
@@ -1672,7 +2329,6 @@ func _damage_player(dmg: int, from_world: Vector3) -> void:
 	player_hp = maxi(0, player_hp - remain)
 	damage_flash_alpha = 0.34
 
-	# Compute PUBG directional hit arc angle
 	var to_src := from_world - player.global_position
 	var fwd3 := -cam_pivot.global_transform.basis.z
 	var rgt3 := cam_pivot.global_transform.basis.x
@@ -1684,46 +2340,99 @@ func _damage_player(dmg: int, from_world: Vector3) -> void:
 
 	_update_hud()
 	if player_hp <= 0:
-		dead_stats_lbl.text = "KILLS: %d   |   CASH: $ %d   |   ★ %d" % [kills, cash, wanted_stars]
+		dead_stats_lbl.text = "KILLS: %d   |   LOST POCKET: $%d\nSAFE BANK: $%d   |   WANTED ★ %d" % [kills, pocket_cash, bank_cash, wanted_stars]
 		_set_game_state("DEAD")
 
 
-func _restart_match() -> void:
-	for e in enemies:
-		(e["body"] as CharacterBody3D).queue_free()
-	enemies.clear()
-	for d in dead_enemies:
-		(d["body"] as Node).queue_free()
-	dead_enemies.clear()
-	for pk in pickups:
-		(pk["node"] as Node).queue_free()
-	pickups.clear()
-	respawn_enemy_timers.clear()
+func _handle_armory_touch(pos: Vector2) -> void:
+	if armory_back_btn.get_global_rect().has_point(pos):
+		_write_save()
+		_set_game_state("TITLE")
+		return
+	for s_i in range(2):
+		if armory_slot_btns[s_i].get_global_rect().has_point(pos):
+			armory_selected_slot = s_i
+			_refresh_armory_ui()
+			return
+	if armory_clear_btn.get_global_rect().has_point(pos):
+		armory_loadout[armory_selected_slot] = ""
+		_write_save()
+		_refresh_armory_ui()
+		return
+	for w_i in range(PRIMARY_IDS.size()):
+		if armory_wpn_btns[w_i].get_global_rect().has_point(pos):
+			var wid := PRIMARY_IDS[w_i]
+			var spec: Dictionary = WEAPON_DB[wid]
+			if unlocked_weapons.has(wid):
+				var other := 1 - armory_selected_slot
+				if armory_loadout[other] == wid:
+					armory_loadout[other] = ""
+				armory_loadout[armory_selected_slot] = wid
+				_play_sfx(sfx_reload, -6.0)
+				_write_save()
+				_refresh_armory_ui()
+			else:
+				var price := int(spec["price"])
+				if bank_cash >= price:
+					bank_cash -= price
+					unlocked_weapons.append(wid)
+					armory_loadout[armory_selected_slot] = wid
+					_play_sfx(sfx_pickup, -2.0)
+					_write_save()
+					_refresh_armory_ui()
+				else:
+					armory_hint_lbl.text = "NEED $%d IN BANK — OR FIND %s IN THE CITY & STASH IT!" % [price, String(spec["name"])]
+			return
+	if armory_med_btn.get_global_rect().has_point(pos):
+		if armory_start_medkits < 5 and bank_cash >= 50:
+			bank_cash -= 50
+			armory_start_medkits += 1
+			_play_sfx(sfx_pickup, -4.0)
+			_write_save()
+			_refresh_armory_ui()
+		return
+	if armory_arm_btn.get_global_rect().has_point(pos):
+		if armory_start_armor < 100 and bank_cash >= 80:
+			bank_cash -= 80
+			armory_start_armor = mini(100, armory_start_armor + 50)
+			_play_sfx(sfx_pickup, -4.0)
+			_write_save()
+			_refresh_armory_ui()
 
-	_init_weapons()
-	current_weapon = 0
-	_apply_weapon_visuals()
 
-	player_hp = MAX_HP
-	player_armor = 50
-	medkits = 2
-	cash = 0
-	kills = 0
-	wanted_stars = 1
-	is_reloading = false
-	is_healing = false
-	is_aiming = false
-	is_crouching = false
-	auto_sprinting = false
-	visuals.visible = true
-	scope_ctrl.visible = false
-	player.position = Vector3(0.0, 1.0, 14.0)
-	player.velocity = Vector3.ZERO
-	_set_panel_bg(aim_btn, Color(0.14, 0.18, 0.24, 0.58))
-	_set_panel_bg(crouch_btn, Color(0.16, 0.20, 0.26, 0.55))
-	_spawn_target_enemies()
-	_update_hud()
-	_set_game_state("PLAYING")
+func _handle_bag_touch(pos: Vector2) -> void:
+	if bag_close_btn.get_global_rect().has_point(pos):
+		_set_game_state("PLAYING")
+		return
+	if bag_drop_btns[0].visible and bag_drop_btns[0].get_global_rect().has_point(pos):
+		_drop_weapon_from_slot(0)
+		return
+	if bag_drop_btns[1].visible and bag_drop_btns[1].get_global_rect().has_point(pos):
+		_drop_weapon_from_slot(1)
+		return
+	if bag_swap_btn.get_global_rect().has_point(pos):
+		var tmp = loadout_slots[0]
+		loadout_slots[0] = loadout_slots[1]
+		loadout_slots[1] = tmp
+		if current_slot == 0 and loadout_slots[0] == null and loadout_slots[1] != null:
+			current_slot = 1
+		elif current_slot == 1 and loadout_slots[1] == null and loadout_slots[0] != null:
+			current_slot = 0
+		_apply_weapon_visuals()
+		_play_sfx(sfx_reload, -6.0)
+		_update_hud()
+		_refresh_bag_ui()
+		return
+	if bag_use_med_btn.get_global_rect().has_point(pos):
+		if medkits > 0 and player_hp < MAX_HP:
+			medkits -= 1
+			player_hp = mini(MAX_HP, player_hp + 50)
+			_play_sfx(sfx_pickup, -3.0)
+			_update_hud()
+			_refresh_bag_ui()
+		return
+	if bag_use_plate_btn.get_global_rect().has_point(pos):
+		_use_armor_plate_now()
 
 
 func _input(event: InputEvent) -> void:
@@ -1733,16 +2442,33 @@ func _input(event: InputEvent) -> void:
 		var pos: Vector2 = event.position
 
 		if game_state == "TITLE":
-			if event.pressed and title_play_btn.get_global_rect().has_point(pos):
-				_set_game_state("PLAYING")
+			if event.pressed:
+				if title_play_btn.get_global_rect().has_point(pos):
+					_prepare_match_world()
+					_set_game_state("PLAYING")
+				elif title_armory_btn.get_global_rect().has_point(pos):
+					_set_game_state("ARMORY")
+			return
+
+		if game_state == "ARMORY":
+			if event.pressed:
+				_handle_armory_touch(pos)
+			return
+
+		if game_state == "BAG":
+			if event.pressed:
+				_handle_bag_touch(pos)
 			return
 
 		if game_state == "PAUSED":
 			if event.pressed:
 				if resume_btn.get_global_rect().has_point(pos):
 					_set_game_state("PLAYING")
+				elif pause_armory_btn.get_global_rect().has_point(pos):
+					_set_game_state("ARMORY")
 				elif restart_btn.get_global_rect().has_point(pos):
-					_restart_match()
+					_prepare_match_world()
+					_set_game_state("PLAYING")
 				elif sens_minus_btn.get_global_rect().has_point(pos):
 					cam_sensitivity = clampf(cam_sensitivity - 0.0006, 0.0018, 0.0090)
 					_write_save()
@@ -1754,21 +2480,28 @@ func _input(event: InputEvent) -> void:
 			return
 
 		if game_state == "DEAD":
-			if event.pressed and respawn_btn.get_global_rect().has_point(pos):
-				_restart_match()
+			if event.pressed:
+				if respawn_btn.get_global_rect().has_point(pos):
+					_prepare_match_world()
+					_set_game_state("PLAYING")
+				elif dead_armory_btn.get_global_rect().has_point(pos):
+					_set_game_state("ARMORY")
 			return
 
-		# PLAYING STATE TOUCHES
+		# PLAYING STATE
 		if event.pressed:
 			if pause_btn.get_global_rect().has_point(pos):
 				_set_game_state("PAUSED")
 				return
+			if bag_btn.get_global_rect().has_point(pos):
+				_set_game_state("BAG")
+				return
 			if interact_btn.visible and interact_btn.get_global_rect().has_point(pos):
-				_buy_supply_pack()
+				_execute_smart_interact()
 				return
 			for i in range(3):
 				if wpn_slots[i].get_global_rect().has_point(pos):
-					_select_weapon(i)
+					_select_slot(i)
 					return
 			if fire_btn.get_global_rect().has_point(pos):
 				fire_touch_index = event.index
@@ -1829,9 +2562,10 @@ func _input(event: InputEvent) -> void:
 		if event.index == joy_touch_index:
 			_update_joystick(event.position)
 		elif event.index == cam_touch_index or (event.index == fire_touch_index and fire_from_right):
+			var w_id := String(_get_active_weapon()["id"])
 			var sens_mult := 1.0
 			if is_aiming:
-				sens_mult = 0.28 if current_weapon == 2 else 0.58
+				sens_mult = 0.28 if w_id == "sniper" else 0.58
 			var sens := cam_sensitivity * sens_mult
 			cam_yaw -= event.relative.x * sens
 			cam_pitch = clampf(cam_pitch - event.relative.y * sens, deg_to_rad(-55.0), deg_to_rad(25.0))
@@ -1895,7 +2629,7 @@ func _update_enemies(delta: float) -> void:
 					end_pt = r["position"]
 					if r["collider"] == player:
 						_damage_player(int(e["dmg"]), body.global_position)
-				_spawn_tracer(eye_from, end_pt, Color(1.0, 0.25, 0.20))
+				_spawn_tracer(eye_from, end_pt, false)
 		else:
 			var target: Vector3 = e["patrol_target"]
 			var to_t := Vector3(target.x - body.global_position.x, 0.0, target.z - body.global_position.z)
@@ -1925,7 +2659,6 @@ func _update_enemies(delta: float) -> void:
 
 		body.move_and_slide()
 
-	# Animate falling dead enemies
 	for i in range(dead_enemies.size() - 1, -1, -1):
 		var d := dead_enemies[i]
 		d["ttl"] = float(d["ttl"]) - delta
@@ -1937,8 +2670,11 @@ func _update_enemies(delta: float) -> void:
 			dead_enemies.remove_at(i)
 
 
-func _update_pickups(delta: float) -> void:
+func _update_pickups_and_interact(delta: float) -> void:
 	var p_pos := player.global_position
+	var p_2d := Vector2(p_pos.x, p_pos.z)
+
+	# Auto-collect small supplies (Medkits, Plates, Ammo, Cash)
 	for i in range(pickups.size() - 1, -1, -1):
 		var pk := pickups[i]
 		var nd: Node3D = pk["node"]
@@ -1949,41 +2685,115 @@ func _update_pickups(delta: float) -> void:
 
 		if Vector2(nd.position.x - p_pos.x, nd.position.z - p_pos.z).length() < 1.85:
 			var kind: String = pk["kind"]
+			var consumed := true
 			if kind == "medkit":
-				medkits = mini(5, medkits + 1)
-				_spawn_floating_text(nd.global_position + Vector3(0, 0.5, 0), "+1 MEDKIT", Color(0.25, 0.96, 0.45), 18)
-			elif kind == "armor":
-				player_armor = mini(MAX_ARMOR, player_armor + 35)
-				_spawn_floating_text(nd.global_position + Vector3(0, 0.5, 0), "+35 ARMOR", Color(0.32, 0.78, 1.0), 18)
+				if _bag_used() < MAX_BAG_ITEMS:
+					medkits += 1
+					_spawn_floating_text(nd.global_position + Vector3(0, 0.5, 0), "+1 MEDKIT", Color(0.25, 0.96, 0.45), 18)
+				else:
+					consumed = false
+			elif kind == "plate":
+				if _bag_used() < MAX_BAG_ITEMS:
+					armor_plates += 1
+					_spawn_floating_text(nd.global_position + Vector3(0, 0.5, 0), "+1 ARMOR PLATE", Color(0.32, 0.78, 1.0), 18)
+				elif player_armor < MAX_ARMOR:
+					player_armor = mini(MAX_ARMOR, player_armor + 35)
+					_spawn_floating_text(nd.global_position + Vector3(0, 0.5, 0), "+35 ARMOR", Color(0.32, 0.78, 1.0), 18)
+				else:
+					consumed = false
 			elif kind == "ammo":
-				var w := weapons[current_weapon]
-				w["reserve"] = mini(int(w["max_reserve"]), int(w["reserve"]) + int(w["mag_size"]))
+				var w := _get_active_weapon()
+				var spec: Dictionary = WEAPON_DB[String(w["id"])]
+				w["reserve"] = mini(int(spec["max_reserve"]), int(w["reserve"]) + int(spec["mag_size"]))
 				_spawn_floating_text(nd.global_position + Vector3(0, 0.5, 0), "+AMMO", Color(1.0, 0.88, 0.28), 18)
 			else:
-				cash += 60
-				_spawn_floating_text(nd.global_position + Vector3(0, 0.5, 0), "+$60", Color(0.40, 0.98, 0.55), 18)
-			_play_sfx(sfx_pickup, -4.0)
-			_update_hud()
-			nd.queue_free()
-			pickups.remove_at(i)
+				pocket_cash += 65
+				_spawn_floating_text(nd.global_position + Vector3(0, 0.5, 0), "+$65", Color(0.40, 0.98, 0.55), 18)
+
+			if consumed:
+				_play_sfx(sfx_pickup, -4.0)
+				_update_hud()
+				nd.queue_free()
+				pickups.remove_at(i)
 		elif float(pk["ttl"]) <= 0.0:
 			nd.queue_free()
 			pickups.remove_at(i)
 
+	# Spin ground weapons & find nearest interactable
+	interact_mode = ""
+	interact_target = {}
+	var best_gw: Dictionary = {}
+	var best_gw_d := 3.0
+	for gw in ground_weapons:
+		var nd: Node3D = gw["node"]
+		gw["t"] = float(gw["t"]) + delta * 2.4
+		nd.rotation.y += delta * 1.8
+		nd.position.y = float(gw["base_y"]) + sin(float(gw["t"])) * 0.10
+		var d := Vector2(nd.position.x, nd.position.z).distance_to(p_2d)
+		if d < best_gw_d:
+			best_gw_d = d
+			best_gw = gw
+
+	if not best_gw.is_empty():
+		interact_mode = "weapon"
+		interact_target = best_gw
+		var w_name := String(WEAPON_DB[String(best_gw["weapon"]["id"])]["name"])
+		var has_empty := (loadout_slots[0] == null or loadout_slots[1] == null)
+		interact_lbl.text = ("TAKE %s" % w_name) if has_empty else ("SWAP -> %s" % w_name)
+		_set_panel_bg(interact_btn, Color(0.46, 0.18, 0.68, 0.92), Color(0.90, 0.68, 1.0, 0.95))
+		interact_btn.visible = true
+		return
+
+	var best_cr: Dictionary = {}
+	var best_cr_d := 3.2
+	for cr in search_crates:
+		if not bool(cr["opened"]):
+			var cp: Vector3 = cr["pos"]
+			var d := Vector2(cp.x, cp.z).distance_to(p_2d)
+			if d < best_cr_d:
+				best_cr_d = d
+				best_cr = cr
+
+	if not best_cr.is_empty():
+		interact_mode = "crate"
+		interact_target = best_cr
+		interact_lbl.text = "SEARCH CRATE"
+		_set_panel_bg(interact_btn, Color(0.76, 0.44, 0.10, 0.92), Color(1.0, 0.85, 0.48, 0.95))
+		interact_btn.visible = true
+		return
+
+	if Vector2(stash_world_pos.x, stash_world_pos.z).distance_to(p_2d) < 4.0:
+		interact_mode = "stash"
+		interact_lbl.text = "SAFE STASH (SAVE ALL)"
+		_set_panel_bg(interact_btn, Color(0.72, 0.54, 0.08, 0.94), Color(1.0, 0.92, 0.42, 0.98))
+		interact_btn.visible = true
+		return
+
+	if Vector2(shop_world_pos.x, shop_world_pos.z).distance_to(p_2d) < 4.0:
+		interact_mode = "shop"
+		interact_lbl.text = "SUPPLY PACK  ($100)"
+		_set_panel_bg(interact_btn, Color(0.08, 0.56, 0.46, 0.92) if pocket_cash >= 100 else Color(0.28, 0.28, 0.32, 0.80), Color(0.65, 1.0, 0.88, 0.90))
+		interact_btn.visible = true
+		return
+
+	interact_btn.visible = false
+
 
 func _physics_process(delta: float) -> void:
-	if game_state == "TITLE":
-		cam_yaw += delta * 0.22
+	if game_state == "TITLE" or game_state == "ARMORY":
+		cam_yaw += delta * 0.20
 		cam_pivot.rotation.y = cam_yaw
 		cam_pitch_node.rotation.x = deg_to_rad(-16.0)
 		return
 
-	if game_state == "PAUSED":
+	if game_state == "PAUSED" or game_state == "BAG":
 		return
 
-	var w := weapons[current_weapon]
-	var sniper_scoped := is_aiming and current_weapon == 2 and game_state == "PLAYING"
-	var target_fov := float(w["aim_fov"]) if is_aiming else 66.0
+	var w := _get_active_weapon()
+	var w_id := String(w["id"])
+	var spec: Dictionary = WEAPON_DB[w_id]
+	var sniper_scoped := is_aiming and w_id == "sniper" and game_state == "PLAYING"
+	var target_fov := float(spec["aim_fov"]) if is_aiming else 66.0
 	var target_len := 0.0 if sniper_scoped else (2.5 if is_aiming else 4.35)
 	var target_arm_pos := Vector3(0.0, 0.14, 0.0) if sniper_scoped else Vector3(0.55, 0.16, 0.0)
 	var target_cam_y := 1.08 if is_crouching else 1.56
@@ -2009,13 +2819,12 @@ func _physics_process(delta: float) -> void:
 		if muzzle_timer <= 0.0:
 			muzzle_flash.visible = false
 
-	# Reload & Heal Channel Bar
 	if is_reloading:
 		reload_timer -= delta
 		action_bar_bg.visible = true
 		action_bar_lbl.text = "RELOADING..."
 		action_bar_fill.color = Color(0.95, 0.74, 0.15, 0.95)
-		action_bar_fill.size.x = 204.0 * clampf(1.0 - reload_timer / float(w["reload"]), 0.0, 1.0)
+		action_bar_fill.size.x = 204.0 * clampf(1.0 - reload_timer / float(spec["reload"]), 0.0, 1.0)
 		if reload_timer <= 0.0:
 			_finish_reload()
 	elif is_healing:
@@ -2052,13 +2861,14 @@ func _physics_process(delta: float) -> void:
 				part.color = Color(1, 1, 1, 0.88)
 			feedback_label.text = ""
 
-	for i in range(tracers.size() - 1, -1, -1):
-		tracers[i]["ttl"] = float(tracers[i]["ttl"]) - delta
-		if float(tracers[i]["ttl"]) <= 0.0:
-			(tracers[i]["node"] as Node).queue_free()
-			tracers.remove_at(i)
+	# Update Pooled Tracers (zero allocation)
+	for slot in tracer_pool:
+		if bool(slot["active"]):
+			slot["ttl"] = float(slot["ttl"]) - delta
+			if float(slot["ttl"]) <= 0.0:
+				slot["active"] = false
+				(slot["node"] as MeshInstance3D).visible = false
 
-	# Update floating damage/loot numbers
 	for i in range(floating_texts.size() - 1, -1, -1):
 		var ft := floating_texts[i]
 		ft["ttl"] = float(ft["ttl"]) - delta
@@ -2075,7 +2885,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				lbl.visible = true
 				var scr := cam.unproject_position(wp)
-				lbl.position = scr - Vector2(70.0, 16.0)
+				lbl.position = scr - Vector2(90.0, 16.0)
 				lbl.modulate.a = clampf(float(ft["ttl"]) / float(ft["max_ttl"]), 0.0, 1.0)
 
 	for i in range(respawn_enemy_timers.size() - 1, -1, -1):
@@ -2101,7 +2911,6 @@ func _physics_process(delta: float) -> void:
 			if kb.length_squared() > 0.01:
 				input_vec = kb
 
-		# Free Fire style Auto-Sprint when pushing joystick high up
 		auto_sprinting = (input_vec.y < -0.82) and not is_aiming and not is_crouching and not is_firing
 		sprint_tag.visible = auto_sprinting
 
@@ -2156,16 +2965,9 @@ func _physics_process(delta: float) -> void:
 			right_arm.rotation.x = lerpf(right_arm.rotation.x, target_r_arm, 16.0 * delta)
 
 		player.move_and_slide()
-
-		# Smart Context Button proximity check (Central Plaza Supply Station)
-		var shop_dist := Vector2(player.global_position.x - shop_world_pos.x, player.global_position.z - shop_world_pos.z).length()
-		near_shop = shop_dist < 4.2
-		interact_btn.visible = near_shop
-		if near_shop:
-			_set_panel_bg(interact_btn, Color(0.08, 0.56, 0.44, 0.90) if cash >= 100 else Color(0.28, 0.28, 0.32, 0.78))
+		_update_pickups_and_interact(delta)
 
 	_update_enemies(delta)
-	_update_pickups(delta)
 
 	# Compass + Minimap (~20 Hz)
 	radar_timer += delta
@@ -2179,19 +2981,35 @@ func _physics_process(delta: float) -> void:
 		minimap.player_pos = Vector2(player.global_position.x, player.global_position.z)
 		minimap.cam_fwd = Vector2(fwd3.x, fwd3.z).normalized()
 		minimap.cam_rgt = Vector2(rgt3.x, rgt3.z).normalized()
+
 		var e_pts: Array[Vector2] = []
 		for e in enemies:
 			var b: CharacterBody3D = e["body"]
 			e_pts.append(Vector2(b.global_position.x, b.global_position.z))
 		minimap.enemy_positions = e_pts
+
 		var l_pts: Array[Vector2] = []
 		for pk in pickups:
 			var nd: Node3D = pk["node"]
 			l_pts.append(Vector2(nd.position.x, nd.position.z))
 		minimap.loot_positions = l_pts
+
+		var w_pts: Array[Vector2] = []
+		for gw in ground_weapons:
+			var nd: Node3D = gw["node"]
+			w_pts.append(Vector2(nd.position.x, nd.position.z))
+		minimap.weapon_positions = w_pts
+
+		var c_pts: Array[Vector2] = []
+		for cr in search_crates:
+			if not bool(cr["opened"]):
+				var cp: Vector3 = cr["pos"]
+				c_pts.append(Vector2(cp.x, cp.z))
+		minimap.crate_positions = c_pts
+
 		minimap.queue_redraw()
 
 	fps_timer += delta
 	if fps_timer >= 0.25:
 		fps_timer = 0.0
-		fps_label.text = "v0.4 | FPS: %d" % Engine.get_frames_per_second()
+		fps_label.text = "v0.5 | FPS: %d" % Engine.get_frames_per_second()

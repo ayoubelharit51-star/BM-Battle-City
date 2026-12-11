@@ -3589,10 +3589,6 @@ func _physics_process(delta: float) -> void:
 		fps_timer = 0.0
 		fps_label.text = "v0.7 | %d FPS" % Engine.get_frames_per_second()
 func _enter_tree() -> void:
-	var c_script = load("res://scripts/v08_combat.gd")
-	if c_script:
-		add_child.call_deferred(c_script.new())
-func _enter_tree() -> void:
 	var c_script = preload("res://scripts/v08_combat.gd")
 	if c_script:
 		add_child.call_deferred(c_script.new())

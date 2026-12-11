@@ -15,6 +15,15 @@ const TRACER_POOL_SIZE := 28
 const SAVE_PATH := "user://bm_battle_city_v05.cfg"
 
 const PRIMARY_IDS: Array[String] = ["smg", "akm", "shotgun", "sniper"]
+const CROSSHAIR_NAMES: Array[String] = ["WHITE", "GREEN", "RED", "YELLOW", "CYAN"]
+const CROSSHAIR_COLORS: Array[Color] = [
+	Color(1.0, 1.0, 1.0, 0.90),
+	Color(0.22, 1.0, 0.36, 0.94),
+	Color(1.0, 0.24, 0.24, 0.94),
+	Color(1.0, 0.88, 0.20, 0.94),
+	Color(0.22, 0.92, 1.0, 0.94)
+]
+const HUD_KEYS: Array[String] = ["joy", "sprint", "bag", "medkit", "fire", "aim", "reload", "jump", "crouch"]
 
 const WEAPON_DB: Dictionary = {
 	"pistol": {
@@ -92,38 +101,30 @@ class MinimapControl extends Control:
 		var half := minf(size.x, size.y) * 0.5
 		var scale_f := (half - 6.0) / radar_range
 
-		# Sleek GTA-style dark glass square base
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.07, 0.10, 0.84))
-
-		# Main crossroad strips
 		_draw_world_rect(Rect2(-9.0, -58.0, 18.0, 116.0), center, scale_f, Color(0.14, 0.17, 0.22, 0.85))
 		_draw_world_rect(Rect2(-58.0, -9.0, 116.0, 18.0), center, scale_f, Color(0.14, 0.17, 0.22, 0.85))
 
-		# Solid buildings & walk-in garages (lighter tone so alleys pop out)
 		for b in building_rects:
 			_draw_world_rect(b, center, scale_f, Color(0.32, 0.38, 0.46, 0.85))
 		for ir in interior_rects:
 			_draw_world_rect(ir, center, scale_f, Color(0.22, 0.34, 0.42, 0.72))
 
-		# Unopened crates (orange squares)
 		for cp in crate_positions:
 			var pt := _to_radar(cp, center, scale_f)
 			if Rect2(Vector2(4, 4), size - Vector2(8, 8)).has_point(pt):
 				draw_rect(Rect2(pt - Vector2(3, 3), Vector2(6, 6)), Color(0.96, 0.60, 0.18, 0.94))
 
-		# Ground weapons (purple dots)
 		for wp in weapon_positions:
 			var pt := _to_radar(wp, center, scale_f)
 			if Rect2(Vector2(4, 4), size - Vector2(8, 8)).has_point(pt):
 				draw_circle(pt, 3.8, Color(0.88, 0.44, 1.0, 1.0))
 
-		# Pickups (green dots)
 		for lp in loot_positions:
 			var pt := _to_radar(lp, center, scale_f)
 			if Rect2(Vector2(4, 4), size - Vector2(8, 8)).has_point(pt):
 				draw_circle(pt, 2.4, Color(0.32, 0.94, 0.54, 0.9))
 
-		# Supply shop (cyan) & Safe Stash (gold, clamped to edge)
 		var sh_pt := _to_radar(shop_pos, center, scale_f)
 		if Rect2(Vector2(5, 5), size - Vector2(10, 10)).has_point(sh_pt):
 			draw_circle(sh_pt, 4.2, Color(0.18, 0.92, 0.84, 0.96))
@@ -133,7 +134,6 @@ class MinimapControl extends Control:
 		st_pt.y = clampf(st_pt.y, 8.0, size.y - 8.0)
 		draw_rect(Rect2(st_pt - Vector2(4.2, 4.2), Vector2(8.4, 8.4)), Color(1.0, 0.84, 0.18, 1.0))
 
-		# Enemies (red, clamped to square border)
 		for ep in enemy_positions:
 			var e_pt := _to_radar(ep, center, scale_f)
 			var clamped := e_pt.x < 7.0 or e_pt.x > size.x - 7.0 or e_pt.y < 7.0 or e_pt.y > size.y - 7.0
@@ -141,7 +141,6 @@ class MinimapControl extends Control:
 			e_pt.y = clampf(e_pt.y, 7.0, size.y - 7.0)
 			draw_circle(e_pt, 3.4 if clamped else 4.6, Color(1.0, 0.24, 0.22, 0.85 if clamped else 1.0))
 
-		# Player arrow
 		var tri := PackedVector2Array([
 			center + Vector2(0, -7.5),
 			center + Vector2(-5.2, 5.5),
@@ -149,8 +148,6 @@ class MinimapControl extends Control:
 			center + Vector2(5.2, 5.5)
 		])
 		draw_colored_polygon(tri, Color(0.28, 0.94, 1.0, 1.0))
-
-		# Crisp GTA glass frame
 		draw_rect(Rect2(Vector2(1, 1), size - Vector2(2, 2)), Color(0.84, 0.92, 1.0, 0.58), false, 2.0)
 
 
@@ -198,14 +195,12 @@ class VitalBarsControl extends Control:
 		var w := size.x
 		var font := get_theme_default_font()
 
-		# Slim armor bar (blue)
 		var arm_rect := Rect2(0, 0, w, 9)
 		draw_rect(arm_rect, Color(0.05, 0.07, 0.10, 0.78))
 		if armor_ratio > 0.0:
 			draw_rect(Rect2(1.5, 1.5, (w - 3.0) * clampf(armor_ratio, 0.0, 1.0), 6), Color(0.24, 0.68, 1.0, 0.96))
 		draw_rect(arm_rect, Color(0.75, 0.90, 1.0, 0.32), false, 1.0)
 
-		# Sleek HP bar (classic Free Fire style)
 		var hp_rect := Rect2(0, 13, w, 19)
 		draw_rect(hp_rect, Color(0.05, 0.07, 0.10, 0.84))
 		var hp_col := Color(0.18, 0.84, 0.40, 0.96)
@@ -269,9 +264,11 @@ class DamageArcControl extends Control:
 		draw_colored_polygon(PackedVector2Array([tip, left, right]), col)
 
 
-# Persistent Storage & Game State
-var game_state := "TITLE" # TITLE, ARMORY, PLAYING, BAG, PAUSED, DEAD
-var cam_sensitivity := 0.0042
+# Game State & Persistent Data
+var game_state := "TITLE" # TITLE, ARMORY, SETTINGS, HUD_EDIT, PLAYING, BAG, PAUSED, DEAD
+var settings_return_state := "TITLE"
+var settings_tab := 0 # 0=GRAPHICS, 1=SENSITIVITY, 2=CONTROLS, 3=AUDIO
+
 var best_kills := 0
 var bank_cash := 0
 var unlocked_weapons: Array[String] = ["pistol"]
@@ -279,6 +276,34 @@ var armory_loadout: Array[String] = ["", "", "pistol"]
 var armory_start_medkits := 1
 var armory_start_armor := 0
 var armory_selected_slot := 0
+
+# Full Settings Data
+var opt_quality := 1 # 0=LOW, 1=MEDIUM, 2=HIGH
+var opt_shadows := true
+var opt_fog := true
+var opt_show_fps := true
+var opt_fps_cap := 60 # 30 or 60
+var opt_sens_general := 0.0042
+var opt_sens_aim := 0.60
+var opt_sens_sniper := 0.30
+var opt_base_fov := 66.0
+var opt_crosshair_idx := 0
+var opt_show_run_btn := true
+var opt_volume := 0.85
+var opt_muted := false
+
+# Custom HUD Layout (normalized center 0..1, scale 0.7..1.4, alpha 0.3..1.0)
+var hud_cfg: Dictionary = {}
+var hud_nodes: Dictionary = {}
+var hud_selected_key := "fire"
+var hud_drag_touch := -1
+var hud_drag_offset := Vector2.ZERO
+var lobby_drag_touch := -1
+var lobby_char_yaw := 0.35
+
+# Environment References
+var world_env_node: WorldEnvironment
+var sun_light: DirectionalLight3D
 
 # Player & Camera
 var player: CharacterBody3D
@@ -326,7 +351,6 @@ var hit_marker_timer := 0.0
 var hit_is_headshot := false
 var banner_timer := 0.0
 
-# Smart Context Interaction
 var interact_mode := ""
 var interact_target: Dictionary = {}
 var shop_world_pos := Vector3(0.0, 0.5, 6.2)
@@ -432,12 +456,32 @@ var wpn_slot_names: Array[Label] = []
 var wpn_slot_ammos: Array[Label] = []
 var wpn_slot_bars: Array[ColorRect] = []
 
-# Title Overlay
-var title_overlay: Panel
-var title_stats_lbl: Label
-var title_loadout_lbl: Label
-var title_play_btn: Panel
-var title_armory_btn: Panel
+# Free Fire Style Main Lobby
+var lobby_root: Control
+var lobby_profile_lbl: Label
+var lobby_bank_lbl: Label
+var lobby_loadout_lbl: Label
+var lobby_settings_btn: Panel
+var lobby_armory_btn: Panel
+var lobby_hud_btn: Panel
+var lobby_start_btn: Panel
+
+# Settings Overlay (4 Tabs)
+var settings_overlay: Panel
+var settings_close_btn: Panel
+var settings_tab_btns: Array[Panel] = []
+var settings_rows: Array[Dictionary] = [] # 4 reusable rows: label, minus_btn, val_lbl, plus_btn, toggle_btn
+var settings_custom_hud_btn: Panel
+
+# Custom HUD Editor Bar
+var hud_edit_bar: Panel
+var hud_edit_sel_lbl: Label
+var hud_size_minus: Panel
+var hud_size_plus: Panel
+var hud_alpha_minus: Panel
+var hud_alpha_plus: Panel
+var hud_reset_btn: Panel
+var hud_save_btn: Panel
 
 # Armory Overlay
 var armory_overlay: Panel
@@ -470,10 +514,8 @@ var bag_use_plate_btn: Panel
 
 # Pause Overlay
 var pause_overlay: Panel
-var sens_val_lbl: Label
-var sens_minus_btn: Panel
-var sens_plus_btn: Panel
 var resume_btn: Panel
+var pause_settings_btn: Panel
 var pause_armory_btn: Panel
 var restart_btn: Panel
 
@@ -501,6 +543,7 @@ var radar_timer := 0.0
 func _ready() -> void:
 	randomize()
 	TranslationServer.set_locale("en")
+	_reset_hud_defaults()
 	_load_save()
 
 	var root_win := get_tree().root
@@ -515,11 +558,26 @@ func _ready() -> void:
 	_build_city()
 	_build_player()
 	_build_ui()
+	_apply_settings()
 	_prepare_match_world()
 	_set_game_state("TITLE")
 
 	get_viewport().size_changed.connect(_layout_ui)
 	_layout_ui.call_deferred()
+
+
+func _reset_hud_defaults() -> void:
+	hud_cfg = {
+		"joy":    {"x": 0.105, "y": 0.815, "scale": 1.0, "alpha": 0.90},
+		"sprint": {"x": 0.105, "y": 0.650, "scale": 1.0, "alpha": 0.92},
+		"bag":    {"x": 0.205, "y": 0.770, "scale": 1.0, "alpha": 0.90},
+		"medkit": {"x": 0.205, "y": 0.885, "scale": 1.0, "alpha": 0.92},
+		"fire":   {"x": 0.905, "y": 0.815, "scale": 1.0, "alpha": 0.94},
+		"aim":    {"x": 0.935, "y": 0.635, "scale": 1.0, "alpha": 0.90},
+		"reload": {"x": 0.855, "y": 0.645, "scale": 1.0, "alpha": 0.90},
+		"jump":   {"x": 0.805, "y": 0.770, "scale": 1.0, "alpha": 0.90},
+		"crouch": {"x": 0.815, "y": 0.895, "scale": 1.0, "alpha": 0.90}
+	}
 
 
 func _load_save() -> void:
@@ -529,7 +587,27 @@ func _load_save() -> void:
 		bank_cash = int(cfg.get_value("storage", "bank_cash", 0))
 		armory_start_medkits = clampi(int(cfg.get_value("storage", "start_medkits", 1)), 1, 5)
 		armory_start_armor = clampi(int(cfg.get_value("storage", "start_armor", 0)), 0, 100)
-		cam_sensitivity = clampf(float(cfg.get_value("settings", "sensitivity", 0.0042)), 0.0018, 0.0090)
+
+		opt_quality = clampi(int(cfg.get_value("settings", "quality", 1)), 0, 2)
+		opt_shadows = bool(cfg.get_value("settings", "shadows", true))
+		opt_fog = bool(cfg.get_value("settings", "fog", true))
+		opt_show_fps = bool(cfg.get_value("settings", "show_fps", true))
+		opt_fps_cap = 30 if int(cfg.get_value("settings", "fps_cap", 60)) <= 30 else 60
+		opt_sens_general = clampf(float(cfg.get_value("settings", "sensitivity", 0.0042)), 0.0018, 0.0090)
+		opt_sens_aim = clampf(float(cfg.get_value("settings", "sens_aim", 0.60)), 0.25, 1.0)
+		opt_sens_sniper = clampf(float(cfg.get_value("settings", "sens_sniper", 0.30)), 0.12, 0.80)
+		opt_base_fov = clampf(float(cfg.get_value("settings", "base_fov", 66.0)), 56.0, 82.0)
+		opt_crosshair_idx = clampi(int(cfg.get_value("settings", "crosshair_idx", 0)), 0, CROSSHAIR_COLORS.size() - 1)
+		opt_show_run_btn = bool(cfg.get_value("settings", "show_run_btn", true))
+		opt_volume = clampf(float(cfg.get_value("settings", "volume", 0.85)), 0.0, 1.0)
+		opt_muted = bool(cfg.get_value("settings", "muted", false))
+
+		for k in HUD_KEYS:
+			if cfg.has_section_key("hud", k + "_x"):
+				hud_cfg[k]["x"] = clampf(float(cfg.get_value("hud", k + "_x", hud_cfg[k]["x"])), 0.05, 0.95)
+				hud_cfg[k]["y"] = clampf(float(cfg.get_value("hud", k + "_y", hud_cfg[k]["y"])), 0.14, 0.94)
+				hud_cfg[k]["scale"] = clampf(float(cfg.get_value("hud", k + "_s", 1.0)), 0.70, 1.40)
+				hud_cfg[k]["alpha"] = clampf(float(cfg.get_value("hud", k + "_a", 0.90)), 0.30, 1.0)
 
 		var raw_unlocked = cfg.get_value("storage", "unlocked", ["pistol"])
 		unlocked_weapons.clear()
@@ -557,8 +635,51 @@ func _write_save() -> void:
 	cfg.set_value("storage", "unlocked", unlocked_weapons)
 	cfg.set_value("storage", "slot0", armory_loadout[0])
 	cfg.set_value("storage", "slot1", armory_loadout[1])
-	cfg.set_value("settings", "sensitivity", cam_sensitivity)
+
+	cfg.set_value("settings", "quality", opt_quality)
+	cfg.set_value("settings", "shadows", opt_shadows)
+	cfg.set_value("settings", "fog", opt_fog)
+	cfg.set_value("settings", "show_fps", opt_show_fps)
+	cfg.set_value("settings", "fps_cap", opt_fps_cap)
+	cfg.set_value("settings", "sensitivity", opt_sens_general)
+	cfg.set_value("settings", "sens_aim", opt_sens_aim)
+	cfg.set_value("settings", "sens_sniper", opt_sens_sniper)
+	cfg.set_value("settings", "base_fov", opt_base_fov)
+	cfg.set_value("settings", "crosshair_idx", opt_crosshair_idx)
+	cfg.set_value("settings", "show_run_btn", opt_show_run_btn)
+	cfg.set_value("settings", "volume", opt_volume)
+	cfg.set_value("settings", "muted", opt_muted)
+
+	for k in HUD_KEYS:
+		cfg.set_value("hud", k + "_x", hud_cfg[k]["x"])
+		cfg.set_value("hud", k + "_y", hud_cfg[k]["y"])
+		cfg.set_value("hud", k + "_s", hud_cfg[k]["scale"])
+		cfg.set_value("hud", k + "_a", hud_cfg[k]["alpha"])
+
 	cfg.save(SAVE_PATH)
+
+
+func _apply_settings() -> void:
+	Engine.max_fps = opt_fps_cap
+	var scales := [0.68, 0.85, 1.0]
+	get_viewport().scaling_3d_scale = scales[opt_quality]
+
+	if sun_light:
+		sun_light.shadow_enabled = opt_shadows
+	if world_env_node and world_env_node.environment:
+		world_env_node.environment.fog_enabled = opt_fog
+	if fps_label:
+		fps_label.visible = opt_show_fps
+	if sprint_btn:
+		sprint_btn.visible = opt_show_run_btn or game_state == "HUD_EDIT"
+
+	var ch_col := CROSSHAIR_COLORS[opt_crosshair_idx]
+	for part in crosshair_parts:
+		part.color = ch_col
+
+	AudioServer.set_bus_mute(0, opt_muted or opt_volume <= 0.01)
+	if opt_volume > 0.01:
+		AudioServer.set_bus_volume_db(0, linear_to_db(opt_volume))
 
 
 func _create_weapon_instance(w_id: String) -> Dictionary:
@@ -744,7 +865,7 @@ func _add_box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, with_c
 
 
 func _build_environment() -> void:
-	var world_env := WorldEnvironment.new()
+	world_env_node = WorldEnvironment.new()
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
@@ -762,48 +883,40 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.64, 0.71, 0.78)
 	env.fog_density = 0.0026
-	world_env.environment = env
-	add_child(world_env)
+	world_env_node.environment = env
+	add_child(world_env_node)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
-	sun.light_energy = 0.68
-	sun.light_color = Color(1.0, 0.94, 0.84)
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 62.0
-	add_child(sun)
+	sun_light = DirectionalLight3D.new()
+	sun_light.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
+	sun_light.light_energy = 0.68
+	sun_light.light_color = Color(1.0, 0.94, 0.84)
+	sun_light.shadow_enabled = true
+	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun_light.directional_shadow_max_distance = 62.0
+	add_child(sun_light)
 
 
 func _build_walkin_garage(parent: Node3D, cx: float, cz: float, qx: float, qz: float, wall_mat: Material, roof_mat: Material, floor_mat: Material, sign_mat: Material) -> void:
-	# 10x10 walk-in building with TWO 4.2m wide open doorways (street -> inside -> alley)
 	var h := 5.0
 	var hy := h * 0.5
 	var t := 0.6
 
-	# Visual interior floor
 	_add_box(parent, Vector3(cx, 0.05, cz), Vector3(9.6, 0.06, 9.6), floor_mat, false)
-
-	# Solid wall 1 (facing Z main road)
 	_add_box(parent, Vector3(cx, hy, cz - qz * 4.7), Vector3(10.0, h, t), wall_mat, true)
-	# Solid wall 2 (facing outer X alley)
 	_add_box(parent, Vector3(cx + qx * 4.7, hy, cz), Vector3(t, h, 10.0), wall_mat, true)
 
-	# Doorway wall 3 (facing main road X: wide 4.2m entrance)
 	var wx := cx - qx * 4.7
 	_add_box(parent, Vector3(wx, hy, cz - 3.55), Vector3(t, h, 2.9), wall_mat, true)
 	_add_box(parent, Vector3(wx, hy, cz + 3.55), Vector3(t, h, 2.9), wall_mat, true)
 	_add_box(parent, Vector3(wx, 4.15, cz), Vector3(t, 1.7, 4.2), wall_mat, true)
 	_add_box(parent, Vector3(wx - qx * 0.35, 3.55, cz), Vector3(0.14, 0.24, 3.2), sign_mat, false)
 
-	# Doorway wall 4 (facing inner alley Z: wide 4.2m exit into the alley)
 	var wz := cz + qz * 4.7
 	_add_box(parent, Vector3(cx - 3.55, hy, wz), Vector3(2.9, h, t), wall_mat, true)
 	_add_box(parent, Vector3(cx + 3.55, hy, wz), Vector3(2.9, h, t), wall_mat, true)
 	_add_box(parent, Vector3(cx, 4.15, wz), Vector3(4.2, 1.7, t), wall_mat, true)
 	_add_box(parent, Vector3(cx, 3.55, wz + qz * 0.35), Vector3(3.2, 0.24, 0.14), sign_mat, false)
 
-	# Roof
 	_add_box(parent, Vector3(cx, h + 0.2, cz), Vector3(10.4, 0.4, 10.4), roof_mat, true)
 	interior_rects.append(Rect2(cx - 5.0, cz - 5.0, 10.0, 10.0))
 
@@ -839,26 +952,21 @@ func _build_city() -> void:
 	mat_stash.emission_enabled = true
 	mat_stash.emission = Color(0.62, 0.48, 0.06)
 
-	# Continuous smooth ground plane (no snagging edges anywhere!)
 	_add_box(city, Vector3(0, -0.5, 0), Vector3(120, 1, 120), mat_asphalt, true)
 
-	# Road markings
 	for i in range(-50, 55, 10):
 		if abs(i) > 10:
 			_add_box(city, Vector3(0, 0.02, i), Vector3(0.45, 0.03, 4.5), mat_stripe, false)
 			_add_box(city, Vector3(i, 0.02, 0), Vector3(4.5, 0.03, 0.45), mat_stripe, false)
 
-	# Central Plaza (smooth walk-on platform + fountain)
 	_add_box(city, Vector3(0, 0.03, 0), Vector3(12, 0.06, 12), mat_sidewalk, false)
 	_add_box(city, Vector3(0, 0.42, 0), Vector3(6.8, 0.84, 6.8), mat_cream, true)
 	_add_box(city, Vector3(0, 0.86, 0), Vector3(5.6, 0.06, 5.6), mat_water, false)
 	_add_box(city, Vector3(0, 1.8, 0), Vector3(1.5, 2.4, 1.5), mat_ochre, true)
 
-	# South Plaza: Cyan Supply Shop
 	_add_box(city, Vector3(shop_world_pos.x, 0.65, shop_world_pos.z), Vector3(1.6, 1.1, 1.0), mat_roof, true)
 	_add_box(city, Vector3(shop_world_pos.x, 1.35, shop_world_pos.z), Vector3(1.2, 0.24, 0.75), mat_shop, false)
 
-	# North Plaza: Gold Safe Stash Vault
 	_add_box(city, Vector3(stash_world_pos.x, 0.75, stash_world_pos.z), Vector3(1.8, 1.3, 1.1), mat_roof, true)
 	_add_box(city, Vector3(stash_world_pos.x, 1.55, stash_world_pos.z), Vector3(1.4, 0.28, 0.85), mat_stash, false)
 
@@ -867,23 +975,12 @@ func _build_city() -> void:
 
 	for q_idx in range(quadrants.size()):
 		var q: Vector2 = quadrants[q_idx]
-
-		# Visual-only sidewalk base (zero collision edge so you run smoothly into every alley!)
 		_add_box(city, Vector3(q.x * 33.5, 0.025, q.y * 33.5), Vector3(49, 0.05, 49), mat_sidewalk, false)
-
-		# Darker alley lanes visually guiding the player between buildings
 		_add_box(city, Vector3(q.x * 33.5, 0.032, q.y * 28.0), Vector3(47, 0.03, 7.5), mat_alley_floor, false)
 		_add_box(city, Vector3(q.x * 28.0, 0.032, q.y * 33.5), Vector3(7.5, 0.03, 47), mat_alley_floor, false)
 
-		# 1) Corner Walk-In Shop/Garage with 2 open doors (street <-> alley)
-		_build_walkin_garage(
-			city,
-			q.x * 18.0, q.y * 18.0,
-			q.x, q.y,
-			block_mats[q_idx], mat_roof, mat_alley_floor, mat_door_sign
-		)
+		_build_walkin_garage(city, q.x * 18.0, q.y * 18.0, q.x, q.y, block_mats[q_idx], mat_roof, mat_alley_floor, mat_door_sign)
 
-		# 2) Solid mid-block buildings separated by wide 10m open alleys
 		var b_specs := [
 			[Vector3(q.x * 39.0, 0, q.y * 18.0), Vector3(12, 8.5 + q_idx * 1.4, 10), block_mats[(q_idx + 1) % 4]],
 			[Vector3(q.x * 18.0, 0, q.y * 39.0), Vector3(10, 11.0, 12), block_mats[(q_idx + 2) % 4]]
@@ -896,18 +993,15 @@ func _build_city() -> void:
 			_add_box(city, Vector3(b_pos.x, b_size.y + 0.25, b_pos.z), Vector3(b_size.x + 0.4, 0.5, b_size.z + 0.4), mat_roof, false)
 			building_rects.append(Rect2(b_pos.x - b_size.x * 0.5, b_pos.z - b_size.z * 0.5, b_size.x, b_size.z))
 
-		# Tactical street & courtyard cover crates (plenty of room to walk around)
 		_add_box(city, Vector3(q.x * 10.6, 0.60, q.y * 11.2), Vector3(1.6, 1.2, 1.6), mat_crate, true)
 		_add_box(city, Vector3(q.x * 35.0, 0.55, q.y * 37.0), Vector3(2.2, 1.1, 1.4), mat_crate, true)
 
-		# Courtyard tree
 		var tx: float = q.x * 34.0
 		var tz: float = q.y * 45.0
 		_add_box(city, Vector3(tx, 2.2, tz), Vector3(0.65, 4.4, 0.65), mat_trunk, true)
 		_add_box(city, Vector3(tx, 4.7, tz), Vector3(3.4, 1.4, 3.4), mat_leaf, false)
 		_add_box(city, Vector3(tx, 5.6, tz), Vector3(2.2, 1.0, 2.2), mat_leaf, false)
 
-	# Perimeter walls
 	_add_box(city, Vector3(0, 2.0, -59), Vector3(120, 4, 2), mat_cream, true)
 	_add_box(city, Vector3(0, 2.0, 59), Vector3(120, 4, 2), mat_cream, true)
 	_add_box(city, Vector3(-59, 2.0, 0), Vector3(2, 4, 120), mat_cream, true)
@@ -1000,7 +1094,7 @@ func _build_player() -> void:
 	cam_pitch_node.add_child(spring_arm)
 
 	cam = Camera3D.new()
-	cam.fov = 66.0
+	cam.fov = opt_base_fov
 	cam.current = true
 	spring_arm.add_child(cam)
 
@@ -1091,18 +1185,15 @@ func _spawn_search_crate(pos: Vector3) -> void:
 
 func _spawn_city_loot_and_crates() -> void:
 	var quadrants := [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]
-
-	# 8 Searchable Crates: 4 inside the Walk-In Garages + 4 in Outer Courtyards
 	for q in quadrants:
 		_spawn_search_crate(Vector3(q.x * 20.4, 0.05, q.y * 15.6))
 		_spawn_search_crate(Vector3(q.x * 41.0, 0.05, q.y * 41.0))
 
-	# 12 Random Ground Spots across open alleys & rooms (RNG: weapon, loot, or EMPTY!)
 	var ground_spots: Array[Vector3] = []
 	for q in quadrants:
-		ground_spots.append(Vector3(q.x * 16.2, 0.05, q.y * 19.8)) # Inside walk-in garage
-		ground_spots.append(Vector3(q.x * 27.5, 0.05, q.y * 18.0)) # North-South alley
-		ground_spots.append(Vector3(q.x * 18.0, 0.05, q.y * 27.5)) # East-West alley
+		ground_spots.append(Vector3(q.x * 16.2, 0.05, q.y * 19.8))
+		ground_spots.append(Vector3(q.x * 27.5, 0.05, q.y * 18.0))
+		ground_spots.append(Vector3(q.x * 18.0, 0.05, q.y * 27.5))
 
 	var guaranteed_weapons := 0
 	for spot in ground_spots:
@@ -1166,6 +1257,8 @@ func _prepare_match_world() -> void:
 	scope_ctrl.visible = false
 	player.position = Vector3(0.0, 0.5, 14.0)
 	player.velocity = Vector3.ZERO
+	cam_yaw = 0.0
+	cam_pitch = deg_to_rad(-11.0)
 	_set_panel_bg(aim_btn, Color(0.08, 0.11, 0.16, 0.62))
 	_set_panel_bg(crouch_btn, Color(0.08, 0.11, 0.16, 0.58))
 
@@ -1260,27 +1353,15 @@ func _spawn_enemy() -> void:
 	var hp_fill := _add_box(hp_pivot, Vector3(0, 0, 0.015), Vector3(0.92, 0.08, 0.03), mat_hp_fill, false) as MeshInstance3D
 
 	var e_data := {
-		"body": body,
-		"visuals": vis,
-		"torso": torso,
-		"head": head,
-		"body_mat": body_mat,
-		"leg_l": leg_l,
-		"leg_r": leg_r,
-		"hp_pivot": hp_pivot,
-		"hp_fill": hp_fill,
-		"hp": max_hp,
-		"max_hp": max_hp,
-		"dmg": dmg_val,
-		"spd": spd_val,
-		"cash": reward_cash,
-		"fire_cd": randf_range(0.9, 1.6),
+		"body": body, "visuals": vis, "torso": torso, "head": head,
+		"body_mat": body_mat, "leg_l": leg_l, "leg_r": leg_r,
+		"hp_pivot": hp_pivot, "hp_fill": hp_fill,
+		"hp": max_hp, "max_hp": max_hp, "dmg": dmg_val, "spd": spd_val,
+		"cash": reward_cash, "fire_cd": randf_range(0.9, 1.6),
 		"patrol_target": _pick_patrol_point(),
 		"strafe_dir": 1.0 if randf() > 0.5 else -1.0,
 		"strafe_timer": randf_range(1.2, 2.5),
-		"walk_t": 0.0,
-		"hit_flash": 0.0,
-		"dead": false
+		"walk_t": 0.0, "hit_flash": 0.0, "dead": false
 	}
 	body.set_meta("enemy_ref", e_data)
 	enemies.append(e_data)
@@ -1335,9 +1416,22 @@ func _bag_used() -> int:
 	return medkits + armor_plates
 
 
+func _get_rank_name() -> String:
+	if best_kills >= 40:
+		return "HEROIC"
+	if best_kills >= 25:
+		return "DIAMOND"
+	if best_kills >= 12:
+		return "GOLD"
+	if best_kills >= 5:
+		return "SILVER"
+	return "BRONZE"
+
+
 func _make_circle_panel(sz: Vector2, bg: Color, border_col: Color, text_str := "", font_sz := 17) -> Panel:
 	var p := Panel.new()
 	p.size = sz
+	p.pivot_offset = sz * 0.5
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	var sb := StyleBoxFlat.new()
@@ -1365,6 +1459,7 @@ func _make_circle_panel(sz: Vector2, bg: Color, border_col: Color, text_str := "
 func _make_rect_panel(sz: Vector2, bg: Color, radius := 8, border_col := Color(0, 0, 0, 0)) -> Panel:
 	var p := Panel.new()
 	p.size = sz
+	p.pivot_offset = sz * 0.5
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	var sb := StyleBoxFlat.new()
@@ -1398,6 +1493,15 @@ func _make_button_panel(sz: Vector2, bg: Color, text_str: String, font_sz := 17,
 	lbl.size = sz
 	p.add_child(lbl)
 	return p
+
+
+func _ctrl_hit(ctrl: Control, pos: Vector2) -> bool:
+	if not ctrl.visible:
+		return false
+	var sc := ctrl.scale
+	var center := ctrl.position + ctrl.size * 0.5
+	var scaled_sz := Vector2(ctrl.size.x * sc.x, ctrl.size.y * sc.y)
+	return Rect2(center - scaled_sz * 0.5, scaled_sz).has_point(pos)
 
 
 func _build_ui() -> void:
@@ -1457,7 +1561,7 @@ func _build_ui() -> void:
 	cash_kills_label.size = Vector2(154, 20)
 	stats_pill.add_child(cash_kills_label)
 
-	# --- TOP-CENTER: PUBG Compass + Clean Space Below for Notifications ---
+	# --- TOP-CENTER: Compass + Banner ---
 	compass = CompassControl.new()
 	compass.size = Vector2(300, 26)
 	compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1468,8 +1572,8 @@ func _build_ui() -> void:
 	banner_label.size = Vector2(520, 30)
 	hud_layer_root.add_child(banner_label)
 
-	# --- TOP-RIGHT: FPS + Pause + Classic Free Fire Weapon Cards ---
-	fps_label = _make_hud_label("v0.6 | -- FPS", 15, Color(0.86, 0.92, 0.98))
+	# --- TOP-RIGHT: FPS + Pause + Weapon Cards ---
+	fps_label = _make_hud_label("v0.7 | -- FPS", 15, Color(0.86, 0.92, 0.98))
 	fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	fps_label.size = Vector2(132, 24)
 	hud_layer_root.add_child(fps_label)
@@ -1480,7 +1584,6 @@ func _build_ui() -> void:
 	for i in range(3):
 		var card := _make_rect_panel(Vector2(184, 48), Color(0.05, 0.08, 0.12, 0.74), 8, Color(1, 1, 1, 0.24))
 		hud_layer_root.add_child(card)
-
 		var bar := ColorRect.new()
 		bar.position = Vector2(0, 6)
 		bar.size = Vector2(4, 36)
@@ -1506,10 +1609,9 @@ func _build_ui() -> void:
 		idx_lbl.position = Vector2(146, 5)
 		idx_lbl.size = Vector2(28, 18)
 		card.add_child(idx_lbl)
-
 		wpn_slots.append(card)
 
-	# --- CENTER: Crosshair, Headshot Feedback, Channel Bar ---
+	# --- CENTER: Crosshair, Feedback, Action Bar ---
 	crosshair_root = Control.new()
 	crosshair_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer_root.add_child(crosshair_root)
@@ -1524,7 +1626,7 @@ func _build_ui() -> void:
 		var r := ColorRect.new()
 		r.position = ps[0]
 		r.size = ps[1]
-		r.color = Color(1, 1, 1, 0.88)
+		r.color = CROSSHAIR_COLORS[opt_crosshair_idx]
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		crosshair_root.add_child(r)
 		crosshair_parts.append(r)
@@ -1549,7 +1651,7 @@ func _build_ui() -> void:
 	action_bar_lbl.size = Vector2(204, 22)
 	action_bar_bg.add_child(action_bar_lbl)
 
-	# --- BOTTOM-CENTER: Slim Vital Bars + Smart Interact Button ---
+	# --- BOTTOM-CENTER: Vital Bars + Smart Interact ---
 	vital_bars = VitalBarsControl.new()
 	vital_bars.size = Vector2(310, 34)
 	vital_bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1560,7 +1662,7 @@ func _build_ui() -> void:
 	interact_lbl = interact_btn.get_node("Lbl") as Label
 	hud_layer_root.add_child(interact_btn)
 
-	# --- LEFT SIDE: Joystick + RUN>> Lock + Compact Medkit & BAG (NO Left Fire!) ---
+	# --- EDITABLE TOUCH CONTROLS ---
 	joy_base = _make_circle_panel(Vector2(158, 158), Color(0.06, 0.08, 0.12, 0.34), Color(1, 1, 1, 0.40))
 	hud_layer_root.add_child(joy_base)
 	joy_knob = _make_circle_panel(Vector2(64, 64), Color(1, 1, 1, 0.52), Color(1, 1, 1, 0.88))
@@ -1578,7 +1680,6 @@ func _build_ui() -> void:
 	medkit_lbl = medkit_btn.get_node("Lbl") as Label
 	hud_layer_root.add_child(medkit_btn)
 
-	# --- RIGHT SIDE: Sleek 5-Button Arc ---
 	fire_btn = _make_circle_panel(Vector2(120, 120), Color(0.86, 0.18, 0.16, 0.70), Color(1.0, 0.78, 0.76, 0.92), "FIRE", 23)
 	hud_layer_root.add_child(fire_btn)
 	aim_btn = _make_circle_panel(Vector2(82, 82), Color(0.08, 0.11, 0.16, 0.62), Color(1, 1, 1, 0.72), "AIM", 18)
@@ -1590,41 +1691,132 @@ func _build_ui() -> void:
 	crouch_btn = _make_circle_panel(Vector2(74, 74), Color(0.08, 0.11, 0.16, 0.58), Color(0.84, 0.88, 0.94, 0.72), "DUCK", 15)
 	hud_layer_root.add_child(crouch_btn)
 
-	# --- 1. TITLE OVERLAY (Clean GTA 6 Glass Card) ---
-	title_overlay = _make_rect_panel(Vector2(520, 320), Color(0.04, 0.06, 0.10, 0.88), 16, Color(1, 1, 1, 0.22))
-	ui_root.add_child(title_overlay)
+	hud_nodes = {
+		"joy": joy_base, "sprint": sprint_btn, "bag": bag_btn, "medkit": medkit_btn,
+		"fire": fire_btn, "aim": aim_btn, "reload": reload_btn, "jump": jump_btn, "crouch": crouch_btn
+	}
 
-	var t_name := _make_hud_label("BM: BATTLE CITY", 38, Color(1.0, 0.88, 0.30))
-	t_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_name.position = Vector2(0, 26)
-	t_name.size = Vector2(520, 48)
-	title_overlay.add_child(t_name)
+	# --- 1. FREE FIRE STYLE MAIN LOBBY ---
+	lobby_root = Control.new()
+	lobby_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lobby_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_root.add_child(lobby_root)
 
-	var t_sub := _make_hud_label("v0.6  •  OPEN STREETS & INTERIORS", 15, Color(0.74, 0.84, 0.96))
-	t_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_sub.position = Vector2(0, 74)
-	t_sub.size = Vector2(520, 24)
-	title_overlay.add_child(t_sub)
+	var top_bar := _make_rect_panel(Vector2(340, 58), Color(0.05, 0.07, 0.11, 0.80), 12, Color(1, 1, 1, 0.22))
+	top_bar.name = "ProfileCard"
+	lobby_root.add_child(top_bar)
+	lobby_profile_lbl = _make_hud_label("BM: BATTLE CITY  •  BRONZE", 17, Color(1.0, 0.88, 0.30))
+	lobby_profile_lbl.position = Vector2(14, 7)
+	lobby_profile_lbl.size = Vector2(312, 22)
+	top_bar.add_child(lobby_profile_lbl)
+	lobby_bank_lbl = _make_hud_label("BANK $0   •   BEST 0 KILLS", 14, Color(0.55, 0.98, 0.70))
+	lobby_bank_lbl.position = Vector2(14, 31)
+	lobby_bank_lbl.size = Vector2(312, 20)
+	top_bar.add_child(lobby_bank_lbl)
 
-	title_stats_lbl = _make_hud_label("BANK $0   •   BEST 0 KILLS", 18, Color(0.55, 0.96, 0.68))
-	title_stats_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_stats_lbl.position = Vector2(0, 114)
-	title_stats_lbl.size = Vector2(520, 26)
-	title_overlay.add_child(title_stats_lbl)
+	lobby_settings_btn = _make_button_panel(Vector2(146, 50), Color(0.08, 0.11, 0.16, 0.84), "SETTINGS", 16, Color(1, 1, 1, 0.45), 10)
+	lobby_root.add_child(lobby_settings_btn)
 
-	title_loadout_lbl = _make_hud_label("[EMPTY]  •  [EMPTY]  •  [PISTOL]", 15, Color(0.95, 0.94, 0.76))
-	title_loadout_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_loadout_lbl.position = Vector2(0, 148)
-	title_loadout_lbl.size = Vector2(520, 24)
-	title_overlay.add_child(title_loadout_lbl)
+	lobby_armory_btn = _make_button_panel(Vector2(210, 56), Color(0.10, 0.28, 0.46, 0.88), "ARMORY", 19, Color(0.65, 0.88, 1.0, 0.80), 12)
+	lobby_root.add_child(lobby_armory_btn)
 
-	title_play_btn = _make_button_panel(Vector2(215, 62), Color(0.14, 0.72, 0.38, 0.96), "PLAY", 24, Color(0.75, 1.0, 0.84, 0.90), 12)
-	ui_root.add_child(title_play_btn)
+	lobby_hud_btn = _make_button_panel(Vector2(210, 52), Color(0.12, 0.16, 0.22, 0.86), "CUSTOM HUD", 17, Color(1.0, 0.84, 0.32, 0.72), 12)
+	lobby_root.add_child(lobby_hud_btn)
 
-	title_armory_btn = _make_button_panel(Vector2(215, 62), Color(0.12, 0.34, 0.56, 0.94), "ARMORY", 21, Color(0.68, 0.88, 1.0, 0.84), 12)
-	ui_root.add_child(title_armory_btn)
+	var l_card := _make_rect_panel(Vector2(240, 86), Color(0.05, 0.07, 0.11, 0.76), 10, Color(1, 1, 1, 0.20))
+	l_card.name = "LoadoutCard"
+	lobby_root.add_child(l_card)
+	lobby_loadout_lbl = _make_hud_label("LOADOUT:\n[EMPTY] • [EMPTY] • [PISTOL]", 14, Color(0.95, 0.95, 0.82))
+	lobby_loadout_lbl.position = Vector2(12, 10)
+	lobby_loadout_lbl.size = Vector2(216, 66)
+	l_card.add_child(lobby_loadout_lbl)
 
-	# --- 2. ARMORY OVERLAY (Clean Organized Cards + Power Bars) ---
+	lobby_start_btn = _make_button_panel(Vector2(246, 74), Color(0.96, 0.62, 0.08, 0.96), "START", 30, Color(1.0, 0.92, 0.58, 1.0), 14)
+	lobby_root.add_child(lobby_start_btn)
+
+	var drag_hint := _make_hud_label("< DRAG TO ROTATE CHARACTER >", 13, Color(0.85, 0.90, 0.96, 0.75))
+	drag_hint.name = "DragHint"
+	drag_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	drag_hint.size = Vector2(320, 24)
+	lobby_root.add_child(drag_hint)
+
+	# --- 2. FULL 4-TAB SETTINGS OVERLAY ---
+	settings_overlay = _make_rect_panel(Vector2(740, 490), Color(0.04, 0.06, 0.10, 0.95), 16, Color(1, 1, 1, 0.26))
+	settings_overlay.visible = false
+	ui_root.add_child(settings_overlay)
+
+	var st_title := _make_hud_label("SETTINGS", 26, Color(1.0, 0.86, 0.26))
+	st_title.position = Vector2(24, 16)
+	st_title.size = Vector2(220, 34)
+	settings_overlay.add_child(st_title)
+
+	settings_close_btn = _make_button_panel(Vector2(116, 42), Color(0.76, 0.22, 0.20, 0.92), "CLOSE", 17, Color(1, 1, 1, 0.45), 9)
+	settings_close_btn.visible = false
+	ui_root.add_child(settings_close_btn)
+
+	var tab_names := ["GRAPHICS", "SENSITIVITY", "CONTROLS", "AUDIO"]
+	for t_i in range(4):
+		var tb := _make_button_panel(Vector2(164, 44), Color(0.08, 0.11, 0.16, 0.94), tab_names[t_i], 15, Color(1, 1, 1, 0.28), 9)
+		tb.visible = false
+		ui_root.add_child(tb)
+		settings_tab_btns.append(tb)
+
+	for r_i in range(4):
+		var lbl := _make_hud_label("", 18, Color(0.95, 0.97, 1.0))
+		lbl.position = Vector2(28, 152 + r_i * 72)
+		lbl.size = Vector2(340, 42)
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		settings_overlay.add_child(lbl)
+
+		var m_btn := _make_button_panel(Vector2(56, 44), Color(0.16, 0.20, 0.28, 0.95), "-", 24, Color(1, 1, 1, 0.45), 9)
+		m_btn.visible = false
+		ui_root.add_child(m_btn)
+
+		var v_lbl := _make_hud_label("", 18, Color(1.0, 0.90, 0.36))
+		v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		v_lbl.position = Vector2(456, 152 + r_i * 72)
+		v_lbl.size = Vector2(140, 42)
+		settings_overlay.add_child(v_lbl)
+
+		var p_btn := _make_button_panel(Vector2(56, 44), Color(0.16, 0.20, 0.28, 0.95), "+", 24, Color(1, 1, 1, 0.45), 9)
+		p_btn.visible = false
+		ui_root.add_child(p_btn)
+
+		var tog_btn := _make_button_panel(Vector2(170, 44), Color(0.14, 0.56, 0.34, 0.94), "ON", 16, Color(1, 1, 1, 0.45), 9)
+		tog_btn.visible = false
+		ui_root.add_child(tog_btn)
+
+		settings_rows.append({
+			"lbl": lbl, "minus": m_btn, "val": v_lbl, "plus": p_btn, "toggle": tog_btn
+		})
+
+	settings_custom_hud_btn = _make_button_panel(Vector2(300, 54), Color(0.90, 0.56, 0.10, 0.95), "OPEN CUSTOM HUD EDITOR", 17, Color(1.0, 0.92, 0.58, 0.95), 11)
+	settings_custom_hud_btn.visible = false
+	ui_root.add_child(settings_custom_hud_btn)
+
+	# --- 3. CUSTOM HUD EDITOR TOP BAR ---
+	hud_edit_bar = _make_rect_panel(Vector2(760, 108), Color(0.04, 0.06, 0.10, 0.92), 14, Color(1.0, 0.84, 0.24, 0.78))
+	hud_edit_bar.visible = false
+	ui_root.add_child(hud_edit_bar)
+
+	hud_edit_sel_lbl = _make_hud_label("SELECTED: FIRE   •   DRAG ANY BUTTON", 16, Color(1.0, 0.88, 0.30))
+	hud_edit_sel_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_edit_sel_lbl.position = Vector2(0, 8)
+	hud_edit_sel_lbl.size = Vector2(760, 26)
+	hud_edit_bar.add_child(hud_edit_sel_lbl)
+
+	hud_size_minus = _make_button_panel(Vector2(98, 44), Color(0.16, 0.20, 0.28, 0.95), "SIZE -", 14, Color(1, 1, 1, 0.45), 9)
+	hud_size_plus = _make_button_panel(Vector2(98, 44), Color(0.16, 0.20, 0.28, 0.95), "SIZE +", 14, Color(1, 1, 1, 0.45), 9)
+	hud_alpha_minus = _make_button_panel(Vector2(106, 44), Color(0.16, 0.20, 0.28, 0.95), "ALPHA -", 14, Color(1, 1, 1, 0.45), 9)
+	hud_alpha_plus = _make_button_panel(Vector2(106, 44), Color(0.16, 0.20, 0.28, 0.95), "ALPHA +", 14, Color(1, 1, 1, 0.45), 9)
+	hud_reset_btn = _make_button_panel(Vector2(104, 44), Color(0.74, 0.24, 0.20, 0.94), "RESET", 15, Color(1, 1, 1, 0.45), 9)
+	hud_save_btn = _make_button_panel(Vector2(120, 44), Color(0.14, 0.72, 0.38, 0.96), "SAVE", 16, Color(0.75, 1.0, 0.82, 0.95), 9)
+	for hb in [hud_size_minus, hud_size_plus, hud_alpha_minus, hud_alpha_plus, hud_reset_btn, hud_save_btn]:
+		hb.visible = false
+		ui_root.add_child(hb)
+
+	# --- 4. ARMORY OVERLAY ---
 	armory_overlay = _make_rect_panel(Vector2(720, 510), Color(0.04, 0.06, 0.10, 0.94), 16, Color(1, 1, 1, 0.24))
 	armory_overlay.visible = false
 	ui_root.add_child(armory_overlay)
@@ -1700,7 +1892,6 @@ func _build_ui() -> void:
 		p_fill.color = Color(0.28, 0.80, 1.0, 0.95)
 		p_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(p_fill)
-
 		armory_wpn_btns.append(card)
 
 	armory_med_btn = _make_button_panel(Vector2(326, 48), Color(0.10, 0.42, 0.24, 0.92), "MEDKITS: 1/5   (+1 $50)", 15, Color(0.55, 0.95, 0.68, 0.65), 10)
@@ -1719,7 +1910,7 @@ func _build_ui() -> void:
 	armory_hint_lbl.size = Vector2(680, 26)
 	armory_overlay.add_child(armory_hint_lbl)
 
-	# --- 3. BACKPACK OVERLAY ---
+	# --- 5. BACKPACK OVERLAY ---
 	bag_overlay = _make_rect_panel(Vector2(620, 430), Color(0.04, 0.06, 0.10, 0.94), 16, Color(0.32, 0.78, 0.96, 0.55))
 	bag_overlay.visible = false
 	ui_root.add_child(bag_overlay)
@@ -1773,44 +1964,26 @@ func _build_ui() -> void:
 	bag_use_plate_btn.visible = false
 	ui_root.add_child(bag_use_plate_btn)
 
-	# --- 4. PAUSE OVERLAY ---
-	pause_overlay = _make_rect_panel(Vector2(420, 346), Color(0.04, 0.06, 0.10, 0.94), 16, Color(1, 1, 1, 0.24))
+	# --- 6. PAUSE OVERLAY ---
+	pause_overlay = _make_rect_panel(Vector2(380, 326), Color(0.04, 0.06, 0.10, 0.94), 16, Color(1, 1, 1, 0.24))
 	pause_overlay.visible = false
 	ui_root.add_child(pause_overlay)
 
 	var pa_title := _make_hud_label("PAUSED", 28, Color(1.0, 0.88, 0.30))
 	pa_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pa_title.position = Vector2(0, 18)
-	pa_title.size = Vector2(420, 36)
+	pa_title.size = Vector2(380, 36)
 	pause_overlay.add_child(pa_title)
 
-	sens_val_lbl = _make_hud_label("SENSITIVITY: 47%", 17)
-	sens_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sens_val_lbl.position = Vector2(0, 70)
-	sens_val_lbl.size = Vector2(420, 26)
-	pause_overlay.add_child(sens_val_lbl)
+	resume_btn = _make_button_panel(Vector2(240, 50), Color(0.14, 0.72, 0.38, 0.96), "RESUME", 20, Color(1, 1, 1, 0.45), 10)
+	pause_settings_btn = _make_button_panel(Vector2(240, 48), Color(0.16, 0.26, 0.38, 0.94), "SETTINGS", 18, Color(1, 1, 1, 0.42), 10)
+	pause_armory_btn = _make_button_panel(Vector2(240, 48), Color(0.14, 0.40, 0.66, 0.94), "LOBBY / ARMORY", 17, Color(1, 1, 1, 0.40), 10)
+	restart_btn = _make_button_panel(Vector2(240, 48), Color(0.76, 0.22, 0.20, 0.92), "RESTART MATCH", 17, Color(1, 1, 1, 0.35), 10)
+	for pb in [resume_btn, pause_settings_btn, pause_armory_btn, restart_btn]:
+		pb.visible = false
+		ui_root.add_child(pb)
 
-	sens_minus_btn = _make_button_panel(Vector2(62, 42), Color(0.18, 0.22, 0.30, 0.95), "-", 26, Color(1, 1, 1, 0.45), 9)
-	sens_minus_btn.visible = false
-	ui_root.add_child(sens_minus_btn)
-
-	sens_plus_btn = _make_button_panel(Vector2(62, 42), Color(0.18, 0.22, 0.30, 0.95), "+", 26, Color(1, 1, 1, 0.45), 9)
-	sens_plus_btn.visible = false
-	ui_root.add_child(sens_plus_btn)
-
-	resume_btn = _make_button_panel(Vector2(228, 48), Color(0.14, 0.72, 0.38, 0.96), "RESUME", 20, Color(1, 1, 1, 0.45), 10)
-	resume_btn.visible = false
-	ui_root.add_child(resume_btn)
-
-	pause_armory_btn = _make_button_panel(Vector2(228, 46), Color(0.14, 0.40, 0.66, 0.94), "ARMORY", 18, Color(1, 1, 1, 0.40), 10)
-	pause_armory_btn.visible = false
-	ui_root.add_child(pause_armory_btn)
-
-	restart_btn = _make_button_panel(Vector2(228, 46), Color(0.76, 0.22, 0.20, 0.92), "RESTART", 18, Color(1, 1, 1, 0.35), 10)
-	restart_btn.visible = false
-	ui_root.add_child(restart_btn)
-
-	# --- 5. ELIMINATED OVERLAY ---
+	# --- 7. ELIMINATED OVERLAY ---
 	dead_overlay = _make_rect_panel(Vector2(490, 250), Color(0.05, 0.06, 0.10, 0.94), 16, Color(1.0, 0.30, 0.30, 0.55))
 	dead_overlay.visible = false
 	ui_root.add_child(dead_overlay)
@@ -1831,16 +2004,85 @@ func _build_ui() -> void:
 	respawn_btn.visible = false
 	ui_root.add_child(respawn_btn)
 
-	dead_armory_btn = _make_button_panel(Vector2(200, 56), Color(0.14, 0.40, 0.66, 0.94), "ARMORY", 19, Color(1, 1, 1, 0.45), 10)
+	dead_armory_btn = _make_button_panel(Vector2(200, 56), Color(0.14, 0.40, 0.66, 0.94), "LOBBY", 19, Color(1, 1, 1, 0.45), 10)
 	dead_armory_btn.visible = false
 	ui_root.add_child(dead_armory_btn)
 
 
-func _refresh_title_ui() -> void:
-	title_stats_lbl.text = "BANK $%d   •   BEST %d KILLS" % [bank_cash, best_kills]
+func _refresh_lobby_ui() -> void:
+	lobby_profile_lbl.text = "BM: BATTLE CITY  •  %s" % _get_rank_name()
+	lobby_bank_lbl.text = "BANK $%d   •   BEST %d KILLS" % [bank_cash, best_kills]
 	var s0 := "EMPTY" if armory_loadout[0] == "" else String(WEAPON_DB[armory_loadout[0]]["name"])
 	var s1 := "EMPTY" if armory_loadout[1] == "" else String(WEAPON_DB[armory_loadout[1]]["name"])
-	title_loadout_lbl.text = "[%s]   •   [%s]   •   [PISTOL]" % [s0, s1]
+	lobby_loadout_lbl.text = "LOADOUT:\n[1] %s\n[2] %s   •   [3] PISTOL" % [s0, s1]
+
+
+func _refresh_settings_ui() -> void:
+	var is_open := (game_state == "SETTINGS")
+	for t_i in range(4):
+		var active := (t_i == settings_tab)
+		_set_panel_bg(settings_tab_btns[t_i], Color(0.16, 0.40, 0.62, 0.96) if active else Color(0.08, 0.11, 0.16, 0.92), Color(1.0, 0.86, 0.25, 1.0) if active else Color(1, 1, 1, 0.26))
+
+	for r in settings_rows:
+		(r["lbl"] as Label).visible = false
+		(r["val"] as Label).visible = false
+		(r["minus"] as Panel).visible = false
+		(r["plus"] as Panel).visible = false
+		(r["toggle"] as Panel).visible = false
+	settings_custom_hud_btn.visible = false
+
+	if not is_open:
+		return
+
+	if settings_tab == 0: # GRAPHICS
+		var q_names := ["LOW", "MEDIUM", "HIGH"]
+		_set_row_stepper(0, "GRAPHICS QUALITY", q_names[opt_quality])
+		_set_row_toggle(1, "REALTIME SHADOWS", opt_shadows)
+		_set_row_toggle(2, "DISTANCE FOG", opt_fog)
+		_set_row_toggle(3, "FPS CAP (%d FPS)" % opt_fps_cap, opt_fps_cap == 60, "60 FPS" if opt_fps_cap == 60 else "30 FPS")
+	elif settings_tab == 1: # SENSITIVITY
+		_set_row_stepper(0, "GENERAL SENSITIVITY", "%d%%" % int(round((opt_sens_general / 0.0090) * 100.0)))
+		_set_row_stepper(1, "AIM SENSITIVITY", "%d%%" % int(round(opt_sens_aim * 100.0)))
+		_set_row_stepper(2, "SNIPER SCOPE SENS", "%d%%" % int(round(opt_sens_sniper * 100.0)))
+		_set_row_stepper(3, "CAMERA FOV", "%d" % int(round(opt_base_fov)))
+	elif settings_tab == 2: # CONTROLS
+		_set_row_stepper(0, "CROSSHAIR COLOR", CROSSHAIR_NAMES[opt_crosshair_idx])
+		_set_row_toggle(1, "AUTO-RUN BUTTON", opt_show_run_btn)
+		_set_row_toggle(2, "SHOW FPS COUNTER", opt_show_fps)
+		settings_custom_hud_btn.visible = true
+	elif settings_tab == 3: # AUDIO
+		_set_row_stepper(0, "SFX VOLUME", "%d%%" % int(round(opt_volume * 100.0)))
+		_set_row_toggle(1, "MUTE ALL AUDIO", opt_muted, "MUTED" if opt_muted else "ACTIVE")
+
+
+func _set_row_stepper(idx: int, title: String, val_str: String) -> void:
+	var r := settings_rows[idx]
+	(r["lbl"] as Label).text = title
+	(r["lbl"] as Label).visible = true
+	(r["val"] as Label).text = val_str
+	(r["val"] as Label).visible = true
+	(r["minus"] as Panel).visible = true
+	(r["plus"] as Panel).visible = true
+
+
+func _set_row_toggle(idx: int, title: String, on_state: bool, custom_txt := "") -> void:
+	var r := settings_rows[idx]
+	(r["lbl"] as Label).text = title
+	(r["lbl"] as Label).visible = true
+	var tb: Panel = r["toggle"]
+	tb.visible = true
+	var tl := tb.get_node("Lbl") as Label
+	tl.text = custom_txt if custom_txt != "" else ("ON" if on_state else "OFF")
+	_set_panel_bg(tb, Color(0.14, 0.58, 0.34, 0.94) if on_state else Color(0.32, 0.18, 0.20, 0.92))
+
+
+func _refresh_hud_edit_bar() -> void:
+	var cfg: Dictionary = hud_cfg[hud_selected_key]
+	hud_edit_sel_lbl.text = "SELECTED: %s   •   SIZE %d%%   •   ALPHA %d%%   (DRAG TO MOVE)" % [
+		hud_selected_key.to_upper(),
+		int(round(float(cfg["scale"]) * 100.0)),
+		int(round(float(cfg["alpha"]) * 100.0))
+	]
 
 
 func _refresh_armory_ui() -> void:
@@ -1875,7 +2117,6 @@ func _refresh_armory_ui() -> void:
 func _refresh_bag_ui() -> void:
 	bag_title_lbl.text = "BACKPACK  (%d/%d)" % [_bag_used(), MAX_BAG_ITEMS]
 	bag_cash_lbl.text = "POCKET $%d   •   BANK $%d" % [pocket_cash, bank_cash]
-
 	for i in range(3):
 		if loadout_slots[i] == null:
 			bag_slot_lbls[i].text = "SLOT %d:  EMPTY" % [i + 1]
@@ -1883,7 +2124,6 @@ func _refresh_bag_ui() -> void:
 			var w: Dictionary = loadout_slots[i]
 			var spec: Dictionary = WEAPON_DB[String(w["id"])]
 			bag_slot_lbls[i].text = "SLOT %d:  %s  (%d/%d)" % [i + 1, String(spec["name"]), int(w["mag"]), int(w["reserve"])]
-
 	bag_drop_btns[0].visible = (game_state == "BAG" and loadout_slots[0] != null)
 	bag_drop_btns[1].visible = (game_state == "BAG" and loadout_slots[1] != null)
 	bag_med_lbl.text = "MEDKITS:  %d" % medkits
@@ -1895,17 +2135,34 @@ func _set_game_state(new_state: String) -> void:
 	var is_playing := (game_state == "PLAYING")
 	var is_title := (game_state == "TITLE")
 	var is_armory := (game_state == "ARMORY")
+	var is_settings := (game_state == "SETTINGS")
+	var is_hud_edit := (game_state == "HUD_EDIT")
 	var is_bag := (game_state == "BAG")
 	var is_paused := (game_state == "PAUSED")
 	var is_dead := (game_state == "DEAD")
 
-	hud_layer_root.visible = (not is_title and not is_armory)
+	hud_layer_root.visible = (is_playing or is_bag or is_paused or is_dead or is_hud_edit)
+	if not is_playing:
+		interact_btn.visible = false
 
-	title_overlay.visible = is_title
-	title_play_btn.visible = is_title
-	title_armory_btn.visible = is_title
+	lobby_root.visible = is_title
 	if is_title:
-		_refresh_title_ui()
+		_refresh_lobby_ui()
+
+	settings_overlay.visible = is_settings
+	settings_close_btn.visible = is_settings
+	for tb in settings_tab_btns:
+		tb.visible = is_settings
+	_refresh_settings_ui()
+
+	hud_edit_bar.visible = is_hud_edit
+	for hb in [hud_size_minus, hud_size_plus, hud_alpha_minus, hud_alpha_plus, hud_reset_btn, hud_save_btn]:
+		hb.visible = is_hud_edit
+	if is_hud_edit:
+		sprint_btn.visible = true
+		_refresh_hud_edit_bar()
+	else:
+		sprint_btn.visible = opt_show_run_btn
 
 	armory_overlay.visible = is_armory
 	armory_back_btn.visible = is_armory
@@ -1930,13 +2187,8 @@ func _set_game_state(new_state: String) -> void:
 		_refresh_bag_ui()
 
 	pause_overlay.visible = is_paused
-	sens_minus_btn.visible = is_paused
-	sens_plus_btn.visible = is_paused
-	resume_btn.visible = is_paused
-	pause_armory_btn.visible = is_paused
-	restart_btn.visible = is_paused
-	if is_paused:
-		sens_val_lbl.text = "SENSITIVITY: %d%%" % int(round((cam_sensitivity / 0.0090) * 100.0))
+	for pb in [resume_btn, pause_settings_btn, pause_armory_btn, restart_btn]:
+		pb.visible = is_paused
 
 	dead_overlay.visible = is_dead
 	respawn_btn.visible = is_dead
@@ -1950,10 +2202,29 @@ func _set_game_state(new_state: String) -> void:
 		fire_touch_index = -1
 		jump_touch_index = -1
 		_set_auto_run(false)
-		if is_dead or is_title or is_armory:
+		if is_dead or is_title or is_armory or is_hud_edit:
 			is_aiming = false
 			visuals.visible = true
 			scope_ctrl.visible = false
+
+
+func _apply_custom_hud_layout() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	for k in HUD_KEYS:
+		var ctrl: Control = hud_nodes[k]
+		var cfg: Dictionary = hud_cfg[k]
+		var c_pos := Vector2(float(cfg["x"]) * vp.x, float(cfg["y"]) * vp.y)
+		ctrl.position = c_pos - ctrl.size * 0.5
+		var sc := float(cfg["scale"])
+		ctrl.scale = Vector2(sc, sc)
+		ctrl.modulate.a = float(cfg["alpha"])
+
+	joy_center = joy_base.position + joy_base.size * 0.5
+	joy_radius = 74.0 * float(hud_cfg["joy"]["scale"])
+	joy_knob.scale = joy_base.scale
+	joy_knob.modulate.a = float(hud_cfg["joy"]["alpha"])
+	if joy_touch_index == -1:
+		joy_knob.position = joy_center - joy_knob.size * 0.5
 
 
 func _layout_ui() -> void:
@@ -1961,51 +2232,58 @@ func _layout_ui() -> void:
 	var cx := vp.x * 0.5
 	var cy := vp.y * 0.5
 
-	# Top-Left: Square Minimap + Compact Stats Strip
 	minimap.position = Vector2(18.0, 14.0)
 	stats_pill.position = Vector2(18.0, 152.0)
 
-	# Top-Center: Compass + Transient Banner
 	compass.position = Vector2(cx - 150.0, 12.0)
 	banner_label.position = Vector2(cx - 260.0, 48.0)
 
-	# Top-Right: FPS + Pause + Classic Free Fire Weapon Cards
 	pause_btn.position = Vector2(vp.x - 62.0, 14.0)
 	fps_label.position = Vector2(vp.x - 202.0, 22.0)
 	for i in range(3):
 		wpn_slots[i].position = Vector2(vp.x - 202.0, 64.0 + float(i) * 56.0)
 
-	# Center Elements
 	crosshair_root.position = Vector2(cx, cy)
 	dmg_arc.position = Vector2(cx - 110.0, cy - 110.0)
 	feedback_label.position = Vector2(cx - 130.0, cy - 62.0)
 	action_bar_bg.position = Vector2(cx - 102.0, cy + 54.0)
 
-	# Bottom-Center: Slim Armor/HP + Context Interact
 	vital_bars.position = Vector2(cx - 155.0, vp.y - 52.0)
 	interact_btn.position = Vector2(cx - 130.0, vp.y - 114.0)
 
-	# Left Side: Joystick + RUN>> + Medkit + BAG
-	joy_base.position = Vector2(52.0, vp.y - 196.0)
-	joy_center = joy_base.position + joy_base.size * 0.5
-	if joy_touch_index == -1:
-		joy_knob.position = joy_center - joy_knob.size * 0.5
-	sprint_btn.position = Vector2(83.0, vp.y - 252.0)
-	medkit_btn.position = Vector2(228.0, vp.y - 118.0)
-	bag_btn.position = Vector2(228.0, vp.y - 200.0)
+	_apply_custom_hud_layout()
 
-	# Right Side: Clean 5-Button Combat Arc
-	fire_btn.position = Vector2(vp.x - 176.0, vp.y - 190.0)
-	aim_btn.position = Vector2(vp.x - 116.0, vp.y - 298.0)
-	reload_btn.position = Vector2(vp.x - 216.0, vp.y - 290.0)
-	jump_btn.position = Vector2(vp.x - 284.0, vp.y - 206.0)
-	crouch_btn.position = Vector2(vp.x - 274.0, vp.y - 112.0)
+	# Main Lobby Layout
+	(lobby_root.get_node("ProfileCard") as Control).position = Vector2(20.0, 18.0)
+	lobby_settings_btn.position = Vector2(vp.x - 166.0, 20.0)
+	lobby_armory_btn.position = Vector2(20.0, 108.0)
+	lobby_hud_btn.position = Vector2(20.0, 176.0)
+	(lobby_root.get_node("LoadoutCard") as Control).position = Vector2(20.0, vp.y - 110.0)
+	lobby_start_btn.position = Vector2(vp.x - 270.0, vp.y - 100.0)
+	(lobby_root.get_node("DragHint") as Control).position = Vector2(cx - 160.0, vp.y - 36.0)
 
-	# Title Overlay
-	var t_pos := Vector2(cx - 260.0, cy - 160.0)
-	title_overlay.position = t_pos
-	title_play_btn.position = Vector2(cx - 227.0, t_pos.y + 214.0)
-	title_armory_btn.position = Vector2(cx + 12.0, t_pos.y + 214.0)
+	# Settings Overlay
+	var s_pos := Vector2(cx - 370.0, cy - 245.0)
+	settings_overlay.position = s_pos
+	settings_close_btn.position = Vector2(s_pos.x + 600.0, s_pos.y + 16.0)
+	for t_i in range(4):
+		settings_tab_btns[t_i].position = Vector2(s_pos.x + 24.0 + float(t_i) * 174.0, s_pos.y + 72.0)
+	for r_i in range(4):
+		var ry := s_pos.y + 150.0 + float(r_i) * 72.0
+		(settings_rows[r_i]["minus"] as Control).position = Vector2(s_pos.x + 392.0, ry)
+		(settings_rows[r_i]["plus"] as Control).position = Vector2(s_pos.x + 604.0, ry)
+		(settings_rows[r_i]["toggle"] as Control).position = Vector2(s_pos.x + 490.0, ry)
+	settings_custom_hud_btn.position = Vector2(s_pos.x + 220.0, s_pos.y + 392.0)
+
+	# Custom HUD Editor Top Bar
+	var h_pos := Vector2(cx - 380.0, 12.0)
+	hud_edit_bar.position = h_pos
+	hud_size_minus.position = Vector2(h_pos.x + 18.0, h_pos.y + 46.0)
+	hud_size_plus.position = Vector2(h_pos.x + 124.0, h_pos.y + 46.0)
+	hud_alpha_minus.position = Vector2(h_pos.x + 236.0, h_pos.y + 46.0)
+	hud_alpha_plus.position = Vector2(h_pos.x + 350.0, h_pos.y + 46.0)
+	hud_reset_btn.position = Vector2(h_pos.x + 490.0, h_pos.y + 46.0)
+	hud_save_btn.position = Vector2(h_pos.x + 610.0, h_pos.y + 46.0)
 
 	# Armory Overlay
 	var a_pos := Vector2(cx - 360.0, cy - 255.0)
@@ -2032,13 +2310,12 @@ func _layout_ui() -> void:
 	bag_use_plate_btn.position = Vector2(b_pos.x + 396.0, b_pos.y + 324.0)
 
 	# Pause Overlay
-	var p_pos := Vector2(cx - 210.0, cy - 173.0)
+	var p_pos := Vector2(cx - 190.0, cy - 163.0)
 	pause_overlay.position = p_pos
-	sens_minus_btn.position = Vector2(cx - 134.0, p_pos.y + 102.0)
-	sens_plus_btn.position = Vector2(cx + 72.0, p_pos.y + 102.0)
-	resume_btn.position = Vector2(cx - 114.0, p_pos.y + 164.0)
-	pause_armory_btn.position = Vector2(cx - 114.0, p_pos.y + 222.0)
-	restart_btn.position = Vector2(cx - 114.0, p_pos.y + 278.0)
+	resume_btn.position = Vector2(cx - 120.0, p_pos.y + 76.0)
+	pause_settings_btn.position = Vector2(cx - 120.0, p_pos.y + 136.0)
+	pause_armory_btn.position = Vector2(cx - 120.0, p_pos.y + 196.0)
+	restart_btn.position = Vector2(cx - 120.0, p_pos.y + 256.0)
 
 	# Dead Overlay
 	var d_pos := Vector2(cx - 245.0, cy - 125.0)
@@ -2494,9 +2771,125 @@ func _damage_player(dmg: int, from_world: Vector3) -> void:
 		_set_game_state("DEAD")
 
 
+func _handle_settings_touch(pos: Vector2) -> void:
+	if settings_close_btn.get_global_rect().has_point(pos):
+		_write_save()
+		_set_game_state(settings_return_state)
+		return
+	for t_i in range(4):
+		if settings_tab_btns[t_i].get_global_rect().has_point(pos):
+			settings_tab = t_i
+			_refresh_settings_ui()
+			return
+	if settings_custom_hud_btn.visible and settings_custom_hud_btn.get_global_rect().has_point(pos):
+		_set_game_state("HUD_EDIT")
+		return
+
+	for r_i in range(4):
+		var r := settings_rows[r_i]
+		var m_btn: Panel = r["minus"]
+		var p_btn: Panel = r["plus"]
+		var tog_btn: Panel = r["toggle"]
+		var dir := 0
+		if m_btn.visible and m_btn.get_global_rect().has_point(pos):
+			dir = -1
+		elif p_btn.visible and p_btn.get_global_rect().has_point(pos):
+			dir = 1
+		var toggled := tog_btn.visible and tog_btn.get_global_rect().has_point(pos)
+		if dir == 0 and not toggled:
+			continue
+
+		if settings_tab == 0:
+			if r_i == 0 and dir != 0:
+				opt_quality = clampi(opt_quality + dir, 0, 2)
+			elif r_i == 1 and toggled:
+				opt_shadows = not opt_shadows
+			elif r_i == 2 and toggled:
+				opt_fog = not opt_fog
+			elif r_i == 3 and toggled:
+				opt_fps_cap = 30 if opt_fps_cap == 60 else 60
+		elif settings_tab == 1 and dir != 0:
+			if r_i == 0:
+				opt_sens_general = clampf(opt_sens_general + float(dir) * 0.0005, 0.0018, 0.0090)
+			elif r_i == 1:
+				opt_sens_aim = clampf(opt_sens_aim + float(dir) * 0.05, 0.25, 1.0)
+			elif r_i == 2:
+				opt_sens_sniper = clampf(opt_sens_sniper + float(dir) * 0.04, 0.12, 0.80)
+			elif r_i == 3:
+				opt_base_fov = clampf(opt_base_fov + float(dir) * 2.0, 56.0, 82.0)
+		elif settings_tab == 2:
+			if r_i == 0 and dir != 0:
+				opt_crosshair_idx = (opt_crosshair_idx + dir + CROSSHAIR_COLORS.size()) % CROSSHAIR_COLORS.size()
+			elif r_i == 1 and toggled:
+				opt_show_run_btn = not opt_show_run_btn
+			elif r_i == 2 and toggled:
+				opt_show_fps = not opt_show_fps
+		elif settings_tab == 3:
+			if r_i == 0 and dir != 0:
+				opt_volume = clampf(opt_volume + float(dir) * 0.10, 0.0, 1.0)
+				if opt_volume > 0.01:
+					opt_muted = false
+			elif r_i == 1 and toggled:
+				opt_muted = not opt_muted
+
+		_apply_settings()
+		_write_save()
+		_refresh_settings_ui()
+		return
+
+
+func _handle_hud_edit_touch(event: InputEventScreenTouch) -> void:
+	var pos := event.position
+	if not event.pressed:
+		if event.index == hud_drag_touch:
+			hud_drag_touch = -1
+		return
+
+	if hud_save_btn.get_global_rect().has_point(pos):
+		_write_save()
+		_set_game_state(settings_return_state)
+		return
+	if hud_reset_btn.get_global_rect().has_point(pos):
+		_reset_hud_defaults()
+		_apply_custom_hud_layout()
+		_refresh_hud_edit_bar()
+		return
+	if hud_size_minus.get_global_rect().has_point(pos):
+		hud_cfg[hud_selected_key]["scale"] = clampf(float(hud_cfg[hud_selected_key]["scale"]) - 0.10, 0.70, 1.40)
+		_apply_custom_hud_layout()
+		_refresh_hud_edit_bar()
+		return
+	if hud_size_plus.get_global_rect().has_point(pos):
+		hud_cfg[hud_selected_key]["scale"] = clampf(float(hud_cfg[hud_selected_key]["scale"]) + 0.10, 0.70, 1.40)
+		_apply_custom_hud_layout()
+		_refresh_hud_edit_bar()
+		return
+	if hud_alpha_minus.get_global_rect().has_point(pos):
+		hud_cfg[hud_selected_key]["alpha"] = clampf(float(hud_cfg[hud_selected_key]["alpha"]) - 0.10, 0.30, 1.0)
+		_apply_custom_hud_layout()
+		_refresh_hud_edit_bar()
+		return
+	if hud_alpha_plus.get_global_rect().has_point(pos):
+		hud_cfg[hud_selected_key]["alpha"] = clampf(float(hud_cfg[hud_selected_key]["alpha"]) + 0.10, 0.30, 1.0)
+		_apply_custom_hud_layout()
+		_refresh_hud_edit_bar()
+		return
+
+	for k in HUD_KEYS:
+		var ctrl: Control = hud_nodes[k]
+		if _ctrl_hit(ctrl, pos):
+			hud_selected_key = k
+			hud_drag_touch = event.index
+			var center := ctrl.position + ctrl.size * 0.5
+			hud_drag_offset = center - pos
+			_refresh_hud_edit_bar()
+			return
+
+
 func _handle_armory_touch(pos: Vector2) -> void:
 	if armory_back_btn.get_global_rect().has_point(pos):
 		_write_save()
+		_prepare_match_world()
 		_set_game_state("TITLE")
 		return
 	for s_i in range(2):
@@ -2593,11 +2986,30 @@ func _input(event: InputEvent) -> void:
 
 		if game_state == "TITLE":
 			if event.pressed:
-				if title_play_btn.get_global_rect().has_point(pos):
+				if lobby_start_btn.get_global_rect().has_point(pos):
 					_prepare_match_world()
 					_set_game_state("PLAYING")
-				elif title_armory_btn.get_global_rect().has_point(pos):
+				elif lobby_armory_btn.get_global_rect().has_point(pos):
 					_set_game_state("ARMORY")
+				elif lobby_settings_btn.get_global_rect().has_point(pos):
+					settings_return_state = "TITLE"
+					_set_game_state("SETTINGS")
+				elif lobby_hud_btn.get_global_rect().has_point(pos):
+					settings_return_state = "TITLE"
+					_set_game_state("HUD_EDIT")
+				else:
+					lobby_drag_touch = event.index
+			elif event.index == lobby_drag_touch:
+				lobby_drag_touch = -1
+			return
+
+		if game_state == "SETTINGS":
+			if event.pressed:
+				_handle_settings_touch(pos)
+			return
+
+		if game_state == "HUD_EDIT":
+			_handle_hud_edit_touch(event)
 			return
 
 		if game_state == "ARMORY":
@@ -2614,19 +3026,14 @@ func _input(event: InputEvent) -> void:
 			if event.pressed:
 				if resume_btn.get_global_rect().has_point(pos):
 					_set_game_state("PLAYING")
+				elif pause_settings_btn.get_global_rect().has_point(pos):
+					settings_return_state = "PAUSED"
+					_set_game_state("SETTINGS")
 				elif pause_armory_btn.get_global_rect().has_point(pos):
-					_set_game_state("ARMORY")
+					_set_game_state("TITLE")
 				elif restart_btn.get_global_rect().has_point(pos):
 					_prepare_match_world()
 					_set_game_state("PLAYING")
-				elif sens_minus_btn.get_global_rect().has_point(pos):
-					cam_sensitivity = clampf(cam_sensitivity - 0.0006, 0.0018, 0.0090)
-					_write_save()
-					sens_val_lbl.text = "SENSITIVITY: %d%%" % int(round((cam_sensitivity / 0.0090) * 100.0))
-				elif sens_plus_btn.get_global_rect().has_point(pos):
-					cam_sensitivity = clampf(cam_sensitivity + 0.0006, 0.0018, 0.0090)
-					_write_save()
-					sens_val_lbl.text = "SENSITIVITY: %d%%" % int(round((cam_sensitivity / 0.0090) * 100.0))
 			return
 
 		if game_state == "DEAD":
@@ -2635,7 +3042,7 @@ func _input(event: InputEvent) -> void:
 					_prepare_match_world()
 					_set_game_state("PLAYING")
 				elif dead_armory_btn.get_global_rect().has_point(pos):
-					_set_game_state("ARMORY")
+					_set_game_state("TITLE")
 			return
 
 		# PLAYING STATE
@@ -2643,10 +3050,10 @@ func _input(event: InputEvent) -> void:
 			if pause_btn.get_global_rect().has_point(pos):
 				_set_game_state("PAUSED")
 				return
-			if bag_btn.get_global_rect().has_point(pos):
+			if _ctrl_hit(bag_btn, pos):
 				_set_game_state("BAG")
 				return
-			if sprint_btn.get_global_rect().has_point(pos):
+			if opt_show_run_btn and _ctrl_hit(sprint_btn, pos):
 				_set_auto_run(not auto_run_locked)
 				return
 			if interact_btn.visible and interact_btn.get_global_rect().has_point(pos):
@@ -2656,37 +3063,37 @@ func _input(event: InputEvent) -> void:
 				if wpn_slots[i].get_global_rect().has_point(pos):
 					_select_slot(i)
 					return
-			if fire_btn.get_global_rect().has_point(pos):
+			if _ctrl_hit(fire_btn, pos):
 				fire_touch_index = event.index
 				is_firing = true
 				_set_panel_bg(fire_btn, Color(1.0, 0.26, 0.22, 0.92))
 				return
-			if aim_btn.get_global_rect().has_point(pos):
+			if _ctrl_hit(aim_btn, pos):
 				is_aiming = not is_aiming
 				if is_aiming and auto_run_locked:
 					_set_auto_run(false)
 				_set_panel_bg(aim_btn, Color(0.14, 0.66, 0.42, 0.86) if is_aiming else Color(0.08, 0.11, 0.16, 0.62))
 				return
-			if crouch_btn.get_global_rect().has_point(pos):
+			if _ctrl_hit(crouch_btn, pos):
 				is_crouching = not is_crouching
 				if is_crouching and auto_run_locked:
 					_set_auto_run(false)
 				_set_panel_bg(crouch_btn, Color(0.92, 0.56, 0.14, 0.84) if is_crouching else Color(0.08, 0.11, 0.16, 0.58))
 				return
-			if reload_btn.get_global_rect().has_point(pos):
+			if _ctrl_hit(reload_btn, pos):
 				_start_reload()
 				return
-			if medkit_btn.get_global_rect().has_point(pos):
+			if _ctrl_hit(medkit_btn, pos):
 				_start_heal()
 				return
-			if jump_btn.get_global_rect().has_point(pos):
+			if _ctrl_hit(jump_btn, pos):
 				jump_touch_index = event.index
 				jump_requested = true
 				is_crouching = false
 				_set_panel_bg(crouch_btn, Color(0.08, 0.11, 0.16, 0.58))
 				_set_panel_bg(jump_btn, Color(0.18, 0.68, 0.96, 0.88))
 				return
-			if pos.x < vp.x * 0.38 and pos.y > vp.y * 0.42 and joy_touch_index == -1:
+			if (_ctrl_hit(joy_base, pos) or (pos.x < vp.x * 0.36 and pos.y > vp.y * 0.45)) and joy_touch_index == -1:
 				joy_touch_index = event.index
 				_update_joystick(pos)
 				return
@@ -2707,17 +3114,27 @@ func _input(event: InputEvent) -> void:
 				jump_touch_index = -1
 				_set_panel_bg(jump_btn, Color(0.08, 0.14, 0.22, 0.64))
 
-	elif event is InputEventScreenDrag and game_state == "PLAYING":
-		if event.index == joy_touch_index:
-			_update_joystick(event.position)
-		elif event.index == cam_touch_index or event.index == fire_touch_index:
-			var w_id := String(_get_active_weapon()["id"])
-			var sens_mult := 1.0
-			if is_aiming:
-				sens_mult = 0.28 if w_id == "sniper" else 0.58
-			var sens := cam_sensitivity * sens_mult
-			cam_yaw -= event.relative.x * sens
-			cam_pitch = clampf(cam_pitch - event.relative.y * sens, deg_to_rad(-55.0), deg_to_rad(25.0))
+	elif event is InputEventScreenDrag:
+		if game_state == "TITLE" and event.index == lobby_drag_touch:
+			lobby_char_yaw += event.relative.x * 0.010
+			return
+		if game_state == "HUD_EDIT" and event.index == hud_drag_touch:
+			var new_center := event.position + hud_drag_offset
+			hud_cfg[hud_selected_key]["x"] = clampf(new_center.x / vp.x, 0.05, 0.95)
+			hud_cfg[hud_selected_key]["y"] = clampf(new_center.y / vp.y, 0.18, 0.94)
+			_apply_custom_hud_layout()
+			return
+		if game_state == "PLAYING":
+			if event.index == joy_touch_index:
+				_update_joystick(event.position)
+			elif event.index == cam_touch_index or event.index == fire_touch_index:
+				var w_id := String(_get_active_weapon()["id"])
+				var sens_mult := 1.0
+				if is_aiming:
+					sens_mult = opt_sens_sniper if w_id == "sniper" else opt_sens_aim
+				var sens := opt_sens_general * sens_mult
+				cam_yaw -= event.relative.x * sens
+				cam_pitch = clampf(cam_pitch - event.relative.y * sens, deg_to_rad(-55.0), deg_to_rad(25.0))
 
 
 func _update_enemies(delta: float) -> void:
@@ -2927,20 +3344,29 @@ func _update_pickups_and_interact(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if game_state == "TITLE" or game_state == "ARMORY":
-		cam_yaw += delta * 0.20
-		cam_pivot.rotation.y = cam_yaw
-		cam_pitch_node.rotation.x = deg_to_rad(-16.0)
+	# Free Fire Lobby 3D Character Showcase Camera
+	if game_state == "TITLE" or game_state == "ARMORY" or (game_state == "SETTINGS" and settings_return_state == "TITLE"):
+		cam_pivot.position.y = lerpf(cam_pivot.position.y, 1.25, 10.0 * delta)
+		cam_pivot.rotation.y = lerp_angle(cam_pivot.rotation.y, PI, 10.0 * delta)
+		cam_pitch_node.rotation.x = lerpf(cam_pitch_node.rotation.x, deg_to_rad(-6.0), 10.0 * delta)
+		spring_arm.position = spring_arm.position.lerp(Vector3(0.0, 0.05, 0.0), 10.0 * delta)
+		spring_arm.spring_length = lerpf(spring_arm.spring_length, 3.3, 10.0 * delta)
+		cam.fov = lerpf(cam.fov, 54.0, 10.0 * delta)
+		visuals.rotation.y = lerp_angle(visuals.rotation.y, lobby_char_yaw, 12.0 * delta)
+		right_arm.rotation.x = lerpf(right_arm.rotation.x, deg_to_rad(58.0), 10.0 * delta)
+		left_arm.rotation.x = lerpf(left_arm.rotation.x, 0.0, 10.0 * delta)
+		left_leg.rotation.x = lerpf(left_leg.rotation.x, 0.0, 10.0 * delta)
+		right_leg.rotation.x = lerpf(right_leg.rotation.x, 0.0, 10.0 * delta)
 		return
 
-	if game_state == "PAUSED" or game_state == "BAG":
+	if game_state == "PAUSED" or game_state == "BAG" or game_state == "SETTINGS" or game_state == "HUD_EDIT":
 		return
 
 	var w := _get_active_weapon()
 	var w_id := String(w["id"])
 	var spec: Dictionary = WEAPON_DB[w_id]
 	var sniper_scoped := is_aiming and w_id == "sniper" and game_state == "PLAYING"
-	var target_fov := float(spec["aim_fov"]) if is_aiming else 66.0
+	var target_fov := float(spec["aim_fov"]) if is_aiming else opt_base_fov
 	var target_len := 0.0 if sniper_scoped else (2.5 if is_aiming else 4.35)
 	var target_arm_pos := Vector3(0.0, 0.14, 0.0) if sniper_scoped else Vector3(0.55, 0.16, 0.0)
 	var target_cam_y := 1.08 if is_crouching else 1.56
@@ -3004,8 +3430,9 @@ func _physics_process(delta: float) -> void:
 		for part in crosshair_parts:
 			part.color = hc
 		if hit_marker_timer <= 0.0:
+			var base_ch := CROSSHAIR_COLORS[opt_crosshair_idx]
 			for part in crosshair_parts:
-				part.color = Color(1, 1, 1, 0.88)
+				part.color = base_ch
 			feedback_label.text = ""
 
 	for slot in tracer_pool:
@@ -3158,4 +3585,4 @@ func _physics_process(delta: float) -> void:
 	fps_timer += delta
 	if fps_timer >= 0.25:
 		fps_timer = 0.0
-		fps_label.text = "v0.6 | %d FPS" % Engine.get_frames_per_second()
+		fps_label.text = "v0.7 | %d FPS" % Engine.get_frames_per_second()

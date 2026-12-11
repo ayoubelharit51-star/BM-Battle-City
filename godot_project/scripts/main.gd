@@ -470,7 +470,7 @@ var lobby_start_btn: Panel
 var settings_overlay: Panel
 var settings_close_btn: Panel
 var settings_tab_btns: Array[Panel] = []
-var settings_rows: Array[Dictionary] = [] # 4 reusable rows: label, minus_btn, val_lbl, plus_btn, toggle_btn
+var settings_rows: Array[Dictionary] = []
 var settings_custom_hud_btn: Panel
 
 # Custom HUD Editor Bar
@@ -661,7 +661,7 @@ func _write_save() -> void:
 
 func _apply_settings() -> void:
 	Engine.max_fps = opt_fps_cap
-	var scales := [0.68, 0.85, 1.0]
+	var scales: Array[float] = [0.68, 0.85, 1.0]
 	get_viewport().scaling_3d_scale = scales[opt_quality]
 
 	if sun_light:
@@ -673,7 +673,7 @@ func _apply_settings() -> void:
 	if sprint_btn:
 		sprint_btn.visible = opt_show_run_btn or game_state == "HUD_EDIT"
 
-	var ch_col := CROSSHAIR_COLORS[opt_crosshair_idx]
+	var ch_col: Color = CROSSHAIR_COLORS[opt_crosshair_idx]
 	for part in crosshair_parts:
 		part.color = ch_col
 
@@ -1754,7 +1754,7 @@ func _build_ui() -> void:
 	settings_close_btn.visible = false
 	ui_root.add_child(settings_close_btn)
 
-	var tab_names := ["GRAPHICS", "SENSITIVITY", "CONTROLS", "AUDIO"]
+	var tab_names: Array[String] = ["GRAPHICS", "SENSITIVITY", "CONTROLS", "AUDIO"]
 	for t_i in range(4):
 		var tb := _make_button_panel(Vector2(164, 44), Color(0.08, 0.11, 0.16, 0.94), tab_names[t_i], 15, Color(1, 1, 1, 0.28), 9)
 		tb.visible = false
@@ -2034,29 +2034,29 @@ func _refresh_settings_ui() -> void:
 	if not is_open:
 		return
 
-	if settings_tab == 0: # GRAPHICS
-		var q_names := ["LOW", "MEDIUM", "HIGH"]
+	if settings_tab == 0:
+		var q_names: Array[String] = ["LOW", "MEDIUM", "HIGH"]
 		_set_row_stepper(0, "GRAPHICS QUALITY", q_names[opt_quality])
 		_set_row_toggle(1, "REALTIME SHADOWS", opt_shadows)
 		_set_row_toggle(2, "DISTANCE FOG", opt_fog)
 		_set_row_toggle(3, "FPS CAP (%d FPS)" % opt_fps_cap, opt_fps_cap == 60, "60 FPS" if opt_fps_cap == 60 else "30 FPS")
-	elif settings_tab == 1: # SENSITIVITY
+	elif settings_tab == 1:
 		_set_row_stepper(0, "GENERAL SENSITIVITY", "%d%%" % int(round((opt_sens_general / 0.0090) * 100.0)))
 		_set_row_stepper(1, "AIM SENSITIVITY", "%d%%" % int(round(opt_sens_aim * 100.0)))
 		_set_row_stepper(2, "SNIPER SCOPE SENS", "%d%%" % int(round(opt_sens_sniper * 100.0)))
 		_set_row_stepper(3, "CAMERA FOV", "%d" % int(round(opt_base_fov)))
-	elif settings_tab == 2: # CONTROLS
+	elif settings_tab == 2:
 		_set_row_stepper(0, "CROSSHAIR COLOR", CROSSHAIR_NAMES[opt_crosshair_idx])
 		_set_row_toggle(1, "AUTO-RUN BUTTON", opt_show_run_btn)
 		_set_row_toggle(2, "SHOW FPS COUNTER", opt_show_fps)
 		settings_custom_hud_btn.visible = true
-	elif settings_tab == 3: # AUDIO
+	elif settings_tab == 3:
 		_set_row_stepper(0, "SFX VOLUME", "%d%%" % int(round(opt_volume * 100.0)))
 		_set_row_toggle(1, "MUTE ALL AUDIO", opt_muted, "MUTED" if opt_muted else "ACTIVE")
 
 
 func _set_row_stepper(idx: int, title: String, val_str: String) -> void:
-	var r := settings_rows[idx]
+	var r: Dictionary = settings_rows[idx]
 	(r["lbl"] as Label).text = title
 	(r["lbl"] as Label).visible = true
 	(r["val"] as Label).text = val_str
@@ -2066,7 +2066,7 @@ func _set_row_stepper(idx: int, title: String, val_str: String) -> void:
 
 
 func _set_row_toggle(idx: int, title: String, on_state: bool, custom_txt := "") -> void:
-	var r := settings_rows[idx]
+	var r: Dictionary = settings_rows[idx]
 	(r["lbl"] as Label).text = title
 	(r["lbl"] as Label).visible = true
 	var tb: Panel = r["toggle"]
@@ -2786,7 +2786,7 @@ func _handle_settings_touch(pos: Vector2) -> void:
 		return
 
 	for r_i in range(4):
-		var r := settings_rows[r_i]
+		var r: Dictionary = settings_rows[r_i]
 		var m_btn: Panel = r["minus"]
 		var p_btn: Panel = r["plus"]
 		var tog_btn: Panel = r["toggle"]
@@ -2838,10 +2838,10 @@ func _handle_settings_touch(pos: Vector2) -> void:
 		return
 
 
-func _handle_hud_edit_touch(event: InputEventScreenTouch) -> void:
-	var pos := event.position
-	if not event.pressed:
-		if event.index == hud_drag_touch:
+func _handle_hud_edit_touch(touch_ev: InputEventScreenTouch) -> void:
+	var pos: Vector2 = touch_ev.position
+	if not touch_ev.pressed:
+		if touch_ev.index == hud_drag_touch:
 			hud_drag_touch = -1
 		return
 
@@ -2879,7 +2879,7 @@ func _handle_hud_edit_touch(event: InputEventScreenTouch) -> void:
 		var ctrl: Control = hud_nodes[k]
 		if _ctrl_hit(ctrl, pos):
 			hud_selected_key = k
-			hud_drag_touch = event.index
+			hud_drag_touch = touch_ev.index
 			var center := ctrl.position + ctrl.size * 0.5
 			hud_drag_offset = center - pos
 			_refresh_hud_edit_bar()
@@ -2982,10 +2982,11 @@ func _input(event: InputEvent) -> void:
 	var vp := get_viewport().get_visible_rect().size
 
 	if event is InputEventScreenTouch:
-		var pos: Vector2 = event.position
+		var touch_ev := event as InputEventScreenTouch
+		var pos: Vector2 = touch_ev.position
 
 		if game_state == "TITLE":
-			if event.pressed:
+			if touch_ev.pressed:
 				if lobby_start_btn.get_global_rect().has_point(pos):
 					_prepare_match_world()
 					_set_game_state("PLAYING")
@@ -2998,32 +2999,32 @@ func _input(event: InputEvent) -> void:
 					settings_return_state = "TITLE"
 					_set_game_state("HUD_EDIT")
 				else:
-					lobby_drag_touch = event.index
-			elif event.index == lobby_drag_touch:
+					lobby_drag_touch = touch_ev.index
+			elif touch_ev.index == lobby_drag_touch:
 				lobby_drag_touch = -1
 			return
 
 		if game_state == "SETTINGS":
-			if event.pressed:
+			if touch_ev.pressed:
 				_handle_settings_touch(pos)
 			return
 
 		if game_state == "HUD_EDIT":
-			_handle_hud_edit_touch(event)
+			_handle_hud_edit_touch(touch_ev)
 			return
 
 		if game_state == "ARMORY":
-			if event.pressed:
+			if touch_ev.pressed:
 				_handle_armory_touch(pos)
 			return
 
 		if game_state == "BAG":
-			if event.pressed:
+			if touch_ev.pressed:
 				_handle_bag_touch(pos)
 			return
 
 		if game_state == "PAUSED":
-			if event.pressed:
+			if touch_ev.pressed:
 				if resume_btn.get_global_rect().has_point(pos):
 					_set_game_state("PLAYING")
 				elif pause_settings_btn.get_global_rect().has_point(pos):
@@ -3037,7 +3038,7 @@ func _input(event: InputEvent) -> void:
 			return
 
 		if game_state == "DEAD":
-			if event.pressed:
+			if touch_ev.pressed:
 				if respawn_btn.get_global_rect().has_point(pos):
 					_prepare_match_world()
 					_set_game_state("PLAYING")
@@ -3046,7 +3047,7 @@ func _input(event: InputEvent) -> void:
 			return
 
 		# PLAYING STATE
-		if event.pressed:
+		if touch_ev.pressed:
 			if pause_btn.get_global_rect().has_point(pos):
 				_set_game_state("PAUSED")
 				return
@@ -3064,7 +3065,7 @@ func _input(event: InputEvent) -> void:
 					_select_slot(i)
 					return
 			if _ctrl_hit(fire_btn, pos):
-				fire_touch_index = event.index
+				fire_touch_index = touch_ev.index
 				is_firing = true
 				_set_panel_bg(fire_btn, Color(1.0, 0.26, 0.22, 0.92))
 				return
@@ -3087,54 +3088,55 @@ func _input(event: InputEvent) -> void:
 				_start_heal()
 				return
 			if _ctrl_hit(jump_btn, pos):
-				jump_touch_index = event.index
+				jump_touch_index = touch_ev.index
 				jump_requested = true
 				is_crouching = false
 				_set_panel_bg(crouch_btn, Color(0.08, 0.11, 0.16, 0.58))
 				_set_panel_bg(jump_btn, Color(0.18, 0.68, 0.96, 0.88))
 				return
 			if (_ctrl_hit(joy_base, pos) or (pos.x < vp.x * 0.36 and pos.y > vp.y * 0.45)) and joy_touch_index == -1:
-				joy_touch_index = event.index
+				joy_touch_index = touch_ev.index
 				_update_joystick(pos)
 				return
 			if cam_touch_index == -1:
-				cam_touch_index = event.index
+				cam_touch_index = touch_ev.index
 		else:
-			if event.index == joy_touch_index:
+			if touch_ev.index == joy_touch_index:
 				joy_touch_index = -1
 				joy_vec = Vector2.ZERO
 				joy_knob.position = joy_center - joy_knob.size * 0.5
-			elif event.index == cam_touch_index:
+			elif touch_ev.index == cam_touch_index:
 				cam_touch_index = -1
-			elif event.index == fire_touch_index:
+			elif touch_ev.index == fire_touch_index:
 				fire_touch_index = -1
 				is_firing = false
 				_set_panel_bg(fire_btn, Color(0.86, 0.18, 0.16, 0.70))
-			elif event.index == jump_touch_index:
+			elif touch_ev.index == jump_touch_index:
 				jump_touch_index = -1
 				_set_panel_bg(jump_btn, Color(0.08, 0.14, 0.22, 0.64))
 
 	elif event is InputEventScreenDrag:
-		if game_state == "TITLE" and event.index == lobby_drag_touch:
-			lobby_char_yaw += event.relative.x * 0.010
+		var drag_ev := event as InputEventScreenDrag
+		if game_state == "TITLE" and drag_ev.index == lobby_drag_touch:
+			lobby_char_yaw += drag_ev.relative.x * 0.010
 			return
-		if game_state == "HUD_EDIT" and event.index == hud_drag_touch:
-			var new_center := event.position + hud_drag_offset
+		if game_state == "HUD_EDIT" and drag_ev.index == hud_drag_touch:
+			var new_center: Vector2 = drag_ev.position + hud_drag_offset
 			hud_cfg[hud_selected_key]["x"] = clampf(new_center.x / vp.x, 0.05, 0.95)
 			hud_cfg[hud_selected_key]["y"] = clampf(new_center.y / vp.y, 0.18, 0.94)
 			_apply_custom_hud_layout()
 			return
 		if game_state == "PLAYING":
-			if event.index == joy_touch_index:
-				_update_joystick(event.position)
-			elif event.index == cam_touch_index or event.index == fire_touch_index:
+			if drag_ev.index == joy_touch_index:
+				_update_joystick(drag_ev.position)
+			elif drag_ev.index == cam_touch_index or drag_ev.index == fire_touch_index:
 				var w_id := String(_get_active_weapon()["id"])
 				var sens_mult := 1.0
 				if is_aiming:
 					sens_mult = opt_sens_sniper if w_id == "sniper" else opt_sens_aim
 				var sens := opt_sens_general * sens_mult
-				cam_yaw -= event.relative.x * sens
-				cam_pitch = clampf(cam_pitch - event.relative.y * sens, deg_to_rad(-55.0), deg_to_rad(25.0))
+				cam_yaw -= drag_ev.relative.x * sens
+				cam_pitch = clampf(cam_pitch - drag_ev.relative.y * sens, deg_to_rad(-55.0), deg_to_rad(25.0))
 
 
 func _update_enemies(delta: float) -> void:
@@ -3430,7 +3432,7 @@ func _physics_process(delta: float) -> void:
 		for part in crosshair_parts:
 			part.color = hc
 		if hit_marker_timer <= 0.0:
-			var base_ch := CROSSHAIR_COLORS[opt_crosshair_idx]
+			var base_ch: Color = CROSSHAIR_COLORS[opt_crosshair_idx]
 			for part in crosshair_parts:
 				part.color = base_ch
 			feedback_label.text = ""

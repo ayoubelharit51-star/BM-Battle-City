@@ -3604,6 +3604,10 @@ func _enter_tree() -> void:
 	var oh_script = preload("res://scripts/v085_ouled_hamdan.gd")
 	if oh_script:
 		add_child.call_deferred(oh_script.new())
+	var a3d_script = preload("res://scripts/v09_3d_assets.gd")
+	if a3d_script:
+		add_child.call_deferred(a3d_script.new())
+
 
 
 

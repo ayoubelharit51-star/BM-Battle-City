@@ -8,7 +8,7 @@ const TARGET_CAR_LENGTH: float = 4.50
 const TARGET_PALM_HEIGHT: float = 6.80
 const TARGET_OLIVE_HEIGHT: float = 4.20
 const TARGET_CHAR_HEIGHT: float = 1.82
-const TARGET_GUN_LENGTH: float = 0.86
+const TARGET_GUN_LENGTH: float = 0.84
 
 var m
 var applied: bool = false
@@ -24,8 +24,10 @@ var char_packed_scene: PackedScene = null
 var char_glb_bytes: PackedByteArray = PackedByteArray()
 var char_bounds_cached: Dictionary = {}
 
+var player_char_pivot: Node3D = null
 var player_gun_pivot: Node3D = null
 var gun_recoil_z: float = 0.0
+var veh_node: Node = null
 
 
 func _ready() -> void:
@@ -38,6 +40,7 @@ func _process(delta: float) -> void:
 		wait_frames -= 1
 		if wait_frames <= 0:
 			applied = true
+			_find_vehicle_controller()
 			_upgrade_lighting_aces()
 			_fix_fps_label_pos()
 			_upgrade_vehicles_to_glb()
@@ -49,9 +52,50 @@ func _process(delta: float) -> void:
 	if m != null and "fps_label" in m and m.fps_label != null:
 		m.fps_label.text = "BM v0.95 | %d FPS" % Engine.get_frames_per_second()
 
+	var driving: bool = _is_player_driving()
+	_sync_player_driving_visibility(driving)
+
 	_animate_taxi_wheels(delta)
-	_update_character_animations(delta)
-	_update_weapon_recoil(delta)
+	if not driving:
+		_update_character_animations(delta)
+		_update_weapon_recoil(delta)
+
+
+func _find_vehicle_controller() -> void:
+	if m == null:
+		return
+	for ch in m.get_children():
+		if "cars" in ch:
+			veh_node = ch
+			break
+
+
+func _is_player_driving() -> bool:
+	if veh_node != null and is_instance_valid(veh_node):
+		if "in_car" in veh_node and bool(veh_node.in_car):
+			return true
+		if "current_car" in veh_node and veh_node.current_car != null:
+			return true
+		if "active_car" in veh_node and veh_node.active_car != null:
+			return true
+	if m != null and "player" in m and is_instance_valid(m.player) and not animated_taxis.is_empty():
+		var pp: Vector3 = m.player.global_position
+		for entry in animated_taxis:
+			var cb: CharacterBody3D = entry["body"]
+			if is_instance_valid(cb) and pp.distance_to(cb.global_position) < 1.35:
+				return true
+	return false
+
+
+func _sync_player_driving_visibility(driving: bool) -> void:
+	if player_char_pivot != null and is_instance_valid(player_char_pivot):
+		player_char_pivot.visible = not driving
+	if player_gun_pivot != null and is_instance_valid(player_gun_pivot):
+		player_gun_pivot.visible = not driving
+	if m != null and "player" in m and is_instance_valid(m.player):
+		var cs: Node = m.player.get_node_or_null("ContactShadow")
+		if cs is Node3D:
+			(cs as Node3D).visible = not driving
 
 
 func _fix_fps_label_pos() -> void:
@@ -69,13 +113,13 @@ func _upgrade_lighting_aces() -> void:
 			var we: WorldEnvironment = ch as WorldEnvironment
 			if we.environment != null:
 				we.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-				we.environment.tonemap_exposure = 0.76
+				we.environment.tonemap_exposure = 0.78
 				we.environment.tonemap_white = 4.5
-				we.environment.ambient_light_energy = 0.44
+				we.environment.ambient_light_energy = 0.45
 				we.environment.adjustment_enabled = true
-				we.environment.adjustment_brightness = 0.94
-				we.environment.adjustment_contrast = 1.12
-				we.environment.adjustment_saturation = 1.14
+				we.environment.adjustment_brightness = 0.95
+				we.environment.adjustment_contrast = 1.10
+				we.environment.adjustment_saturation = 1.12
 		elif ch is DirectionalLight3D:
 			var dl: DirectionalLight3D = ch as DirectionalLight3D
 			dl.light_energy = minf(dl.light_energy, 1.05)
@@ -147,7 +191,7 @@ func _instantiate_cached_char() -> Node3D:
 	return out
 
 
-func _optimize_glb_for_mobile(node: Node, is_vehicle: bool) -> void:
+func _optimize_glb_for_mobile(node: Node, _is_vehicle: bool) -> void:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -161,17 +205,16 @@ func _optimize_glb_for_mobile(node: Node, is_vehicle: bool) -> void:
 					sm.ao_enabled = false
 					sm.rim_enabled = false
 					sm.subsurf_scatter_enabled = false
+					sm.normal_enabled = false
+					sm.metallic_texture = null
+					sm.roughness_texture = null
 					sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 					if sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
 						sm.cull_mode = BaseMaterial3D.CULL_BACK
-					if is_vehicle:
-						var mname: String = sm.resource_name.to_lower()
-						if mname.contains("undercar") or mname.contains("parts") or mname.contains("material"):
-							sm.normal_enabled = false
-						if sm.emission_enabled and sm.emission_energy_multiplier > 2.0:
-							sm.emission_energy_multiplier = 1.5
+					if sm.emission_enabled and sm.emission_energy_multiplier > 2.0:
+						sm.emission_energy_multiplier = 1.5
 	for ch in node.get_children():
-		_optimize_glb_for_mobile(ch, is_vehicle)
+		_optimize_glb_for_mobile(ch, _is_vehicle)
 
 
 func _measure_meshes(node: Node, parent_xform: Transform3D, bounds: Dictionary) -> void:
@@ -290,8 +333,8 @@ func _convert_logan_to_civilian(node: Node, body_col: Color) -> void:
 						var dup_mat: StandardMaterial3D = sm.duplicate() as StandardMaterial3D
 						dup_mat.albedo_texture = null
 						dup_mat.albedo_color = body_col
-						dup_mat.metallic = 0.35
-						dup_mat.roughness = 0.32
+						dup_mat.metallic = 0.30
+						dup_mat.roughness = 0.35
 						mi.set_surface_override_material(i, dup_mat)
 	for ch in node.get_children():
 		_convert_logan_to_civilian(ch, body_col)
@@ -514,10 +557,10 @@ func _attach_3d_gun_to_player() -> bool:
 
 	player_gun_pivot = Node3D.new()
 	player_gun_pivot.name = "Gun3DModel"
-	player_gun_pivot.position = Vector3(0.28, 1.16, -0.40)
+	player_gun_pivot.position = Vector3(0.26, 0.96, -0.22)
 
 	var inner: Node3D = Node3D.new()
-	inner.rotation.y = rot_y
+	inner.rotation = Vector3(-0.08, rot_y, 0.0)
 	inner.scale = Vector3(sc, sc, sc)
 	gun_raw.position = Vector3(-bcenter.x, -bcenter.y, -bcenter.z)
 	inner.add_child(gun_raw)
@@ -553,8 +596,8 @@ func _init_characters_and_weapon() -> void:
 			if bool(b["valid"]):
 				char_bounds_cached = b
 				if "player" in m and is_instance_valid(m.player):
-					_attach_3d_character(m.player)
-					char_ok = true
+					player_char_pivot = _attach_3d_character(m.player)
+					char_ok = (player_char_pivot != null)
 
 	var gun_ok: bool = _attach_3d_gun_to_player()
 
@@ -602,32 +645,16 @@ func _update_weapon_recoil(delta: float) -> void:
 	if "is_shooting" in m and bool(m.is_shooting):
 		is_firing = true
 	if is_firing:
-		gun_recoil_z = lerpf(gun_recoil_z, 0.08, delta * 26.0)
+		gun_recoil_z = lerpf(gun_recoil_z, 0.07, delta * 26.0)
 	else:
 		gun_recoil_z = lerpf(gun_recoil_z, 0.0, delta * 14.0)
-	player_gun_pivot.position = Vector3(0.28, 1.16, -0.40 + gun_recoil_z)
+	player_gun_pivot.position = Vector3(0.26, 0.96, -0.22 + gun_recoil_z)
 
 
 func _hash_n(x: int, y: int) -> float:
 	var n: int = (x * 374761393 + y * 668265263) ^ (x * y * 1274126177)
 	n = (n ^ (n >> 13)) * 1274126177
 	return float(n & 0xFF) / 255.0
-
-
-func _build_normal_from_height(heights: PackedFloat32Array, sz: int, strength: float) -> ImageTexture:
-	var nimg: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	for y in range(sz):
-		var ym: int = (y - 1 + sz) % sz
-		var yp: int = (y + 1) % sz
-		for x in range(sz):
-			var xm: int = (x - 1 + sz) % sz
-			var xp: int = (x + 1) % sz
-			var dx: float = (heights[y * sz + xp] - heights[y * sz + xm]) * strength
-			var dy: float = (heights[yp * sz + x] - heights[ym * sz + x]) * strength
-			var n: Vector3 = Vector3(-dx, -dy, 1.0).normalized()
-			nimg.set_pixel(x, y, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0))
-	nimg.generate_mipmaps()
-	return ImageTexture.create_from_image(nimg)
 
 
 func _upgrade_street_and_facade_pbr() -> void:
@@ -645,73 +672,51 @@ func _upgrade_street_and_facade_pbr() -> void:
 
 	if oh_node.mat_asphalt != null:
 		var img_a: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-		var ha: PackedFloat32Array = PackedFloat32Array()
-		ha.resize(sz * sz)
 		for y in range(sz):
 			for x in range(sz):
 				var fine: float = _hash_n(x, y)
 				var coarse: float = _hash_n(x / 4, y / 4)
 				var wear: float = 0.025 * sin(float(x) * 0.098)
-				var crack: float = 0.0
-				if ((x + y * 2) % 97) == 0 and coarse > 0.55:
-					crack = -0.07
-				var val: float = clampf(0.13 + fine * 0.06 + coarse * 0.03 + wear + crack, 0.06, 0.24)
+				var val: float = clampf(0.13 + fine * 0.06 + coarse * 0.03 + wear, 0.06, 0.24)
 				img_a.set_pixel(x, y, Color(val, val, val + 0.01, 1.0))
-				ha[y * sz + x] = fine * 0.55 + coarse * 0.45 + crack * 2.5
 		img_a.generate_mipmaps()
 		var ma: StandardMaterial3D = oh_node.mat_asphalt as StandardMaterial3D
 		ma.albedo_texture = ImageTexture.create_from_image(img_a)
-		ma.normal_enabled = true
-		ma.normal_texture = _build_normal_from_height(ha, sz, 2.2)
-		ma.normal_scale = 0.65
+		ma.normal_enabled = false
 		ma.roughness = 0.88
 
 	if oh_node.mat_ground != null:
 		var img_g: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-		var hg: PackedFloat32Array = PackedFloat32Array()
-		hg.resize(sz * sz)
 		for y in range(sz):
 			for x in range(sz):
 				var fine: float = _hash_n(x, y)
 				var tile_var: float = (_hash_n(x / 32, y / 32) - 0.5) * 0.05
 				var groove: bool = (x % 32) <= 1 or (y % 32) <= 1
 				var c: Color = Color(0.41 + tile_var + fine * 0.04, 0.36 + tile_var + fine * 0.04, 0.30 + tile_var + fine * 0.03, 1.0)
-				var hval: float = 0.75 + fine * 0.2
 				if groove:
 					c = c.darkened(0.26)
-					hval = 0.15
 				img_g.set_pixel(x, y, c)
-				hg[y * sz + x] = hval
 		img_g.generate_mipmaps()
 		var mg: StandardMaterial3D = oh_node.mat_ground as StandardMaterial3D
 		mg.albedo_texture = ImageTexture.create_from_image(img_g)
-		mg.normal_enabled = true
-		mg.normal_texture = _build_normal_from_height(hg, sz, 2.4)
-		mg.normal_scale = 0.60
+		mg.normal_enabled = false
 		mg.roughness = 0.94
 
 	if oh_node.mat_curb != null:
 		var img_c: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-		var hc: PackedFloat32Array = PackedFloat32Array()
-		hc.resize(sz * sz)
 		for y in range(sz):
 			for x in range(sz):
 				var fine: float = (_hash_n(x, y) - 0.5) * 0.07
 				var is_red: bool = ((x / 32) % 2) == 0
 				var joint: bool = (x % 32) == 0
 				var c: Color = Color(0.70 + fine, 0.14 + fine * 0.3, 0.12 + fine * 0.3, 1.0) if is_red else Color(0.78 + fine, 0.76 + fine, 0.72 + fine, 1.0)
-				var hval: float = 0.8 + fine
 				if joint:
 					c = c.darkened(0.32)
-					hval = 0.1
 				img_c.set_pixel(x, y, c)
-				hc[y * sz + x] = hval
 		img_c.generate_mipmaps()
 		var mc: StandardMaterial3D = oh_node.mat_curb as StandardMaterial3D
 		mc.albedo_texture = ImageTexture.create_from_image(img_c)
-		mc.normal_enabled = true
-		mc.normal_texture = _build_normal_from_height(hc, sz, 2.0)
-		mc.normal_scale = 0.50
+		mc.normal_enabled = false
 		mc.roughness = 0.88
 
 	var palettes: Array = [
@@ -725,50 +730,37 @@ func _upgrade_street_and_facade_pbr() -> void:
 		var trim_c: Color = palettes[idx][1]
 		var shut_c: Color = palettes[idx][2]
 		var img_f: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-		var hf: PackedFloat32Array = PackedFloat32Array()
-		hf.resize(sz * sz)
 		for y in range(sz):
 			for x in range(sz):
-				var stucco: float = (_hash_n(x, y) - 0.5) * 0.06 + (_hash_n(x / 2, y / 2) - 0.5) * 0.04
+				var stucco: float = (_hash_n(x, y) - 0.5) * 0.06
 				var col: Color = Color(
 					clampf(base_c.r + stucco, 0.0, 1.0),
 					clampf(base_c.g + stucco, 0.0, 1.0),
 					clampf(base_c.b + stucco, 0.0, 1.0),
 					1.0
 				)
-				var hval: float = 0.72 + stucco * 1.4
-
 				if y < 6 or (y >= 62 and y < 67):
 					col = trim_c.darkened(0.05)
-					hval = 0.95
 				elif y == 6 or y == 7 or y == 67 or y == 68:
 					col = col.darkened(0.22)
-					hval = 0.55
 				else:
 					var lx: int = x % 64
 					var ly: int = y % 64
 					if lx >= 12 and lx <= 52 and ly >= 14 and ly <= 50:
 						if lx <= 18 or lx >= 46:
 							col = shut_c.darkened(0.08 if (ly % 4 == 0) else 0.0)
-							hval = 0.86
 						elif lx <= 21 or lx >= 43 or ly <= 17 or ly >= 47:
 							col = trim_c
-							hval = 0.90
 						else:
 							var refl: float = float(50 - ly) / 36.0 * 0.14
 							col = Color(0.07 + refl * 0.5, 0.12 + refl * 0.8, 0.19 + refl, 1.0)
-							hval = 0.15
 							if lx == 32 or ly == 32:
 								col = Color(0.24, 0.20, 0.16, 1.0)
-								hval = 0.45
 				img_f.set_pixel(x, y, col)
-				hf[y * sz + x] = hval
 		img_f.generate_mipmaps()
 		var fm: StandardMaterial3D = fmats[idx] as StandardMaterial3D
 		fm.albedo_texture = ImageTexture.create_from_image(img_f)
-		fm.normal_enabled = true
-		fm.normal_texture = _build_normal_from_height(hf, sz, 2.5)
-		fm.normal_scale = 0.72
+		fm.normal_enabled = false
 		fm.roughness = 0.88
 
 	var map_root: Node = m.get_node_or_null("OuledHamdanMap")
@@ -782,7 +774,7 @@ func _clean_curb_intersections(node: Node) -> void:
 		if mi.mesh is BoxMesh:
 			var sz: Vector3 = (mi.mesh as BoxMesh).size
 			if absf(sz.x - 0.45) < 0.03 and absf(sz.y - 0.20) < 0.03 and sz.z > 3.5:
-				mi.scale.z = 0.76
+				mi.scale.z = 0.54
 	for ch in node.get_children():
 		_clean_curb_intersections(ch)
 
@@ -922,43 +914,4 @@ func _upgrade_trees_to_3d() -> void:
 	var olive_spots: Array = []
 	_collect_blocky_trees(map_root, palm_spots, olive_spots)
 
-	var palm_path: String = _find_first_existing([
-		"res://assets/models/palm.glb",
-		"res://assets/models/Palm.glb",
-		"res://assets/models/palm_tree.glb"
-	])
-	var olive_path: String = _find_first_existing([
-		"res://assets/models/tree.glb",
-		"res://assets/models/olive.glb",
-		"res://assets/models/Tree.glb",
-		"res://assets/models/olive_tree.glb"
-	])
-
-	var palm_tpl: Node3D = _prepare_tree_template(palm_path, TARGET_PALM_HEIGHT, true)
-	var olive_tpl: Node3D = _prepare_tree_template(olive_path, TARGET_OLIVE_HEIGHT, false)
-
-	var idx: int = 0
-	for spot in palm_spots:
-		var par: Node = spot["parent"]
-		if is_instance_valid(par):
-			var inst: Node3D = palm_tpl.duplicate() as Node3D
-			inst.position = spot["pos"]
-			inst.rotation.y = float(idx) * 1.15
-			var s_var: float = 0.90 + float(idx % 4) * 0.07
-			inst.scale *= s_var
-			par.add_child(inst)
-			idx += 1
-
-	for spot in olive_spots:
-		var par: Node = spot["parent"]
-		if is_instance_valid(par):
-			var inst: Node3D = olive_tpl.duplicate() as Node3D
-			inst.position = spot["pos"]
-			inst.rotation.y = float(idx) * 1.37
-			var s_var: float = 0.88 + float(idx % 3) * 0.08
-			inst.scale *= s_var
-			par.add_child(inst)
-			idx += 1
-
-	palm_tpl.queue_free()
-	olive_tpl.queue_free()
+	var palm_path:

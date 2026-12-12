@@ -3601,6 +3601,10 @@ func _enter_tree() -> void:
 	var tex_script = preload("res://scripts/v08_textures.gd")
 	if tex_script:
 		add_child.call_deferred(tex_script.new())
+	var oh_script = preload("res://scripts/v085_ouled_hamdan.gd")
+	if oh_script:
+		add_child.call_deferred(oh_script.new())
+
 
 
 

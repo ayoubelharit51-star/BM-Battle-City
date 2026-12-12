@@ -3595,5 +3595,9 @@ func _enter_tree() -> void:
 	var t_script = preload("res://scripts/v08_tactics.gd")
 	if t_script:
 		add_child.call_deferred(t_script.new())
+	var v_script = preload("res://scripts/v08_vehicles_br.gd")
+	if v_script:
+		add_child.call_deferred(v_script.new())
+
 
 

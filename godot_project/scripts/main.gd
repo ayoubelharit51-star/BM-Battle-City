@@ -3598,6 +3598,10 @@ func _enter_tree() -> void:
 	var v_script = preload("res://scripts/v08_vehicles_br.gd")
 	if v_script:
 		add_child.call_deferred(v_script.new())
+	var tex_script = preload("res://scripts/v08_textures.gd")
+	if tex_script:
+		add_child.call_deferred(tex_script.new())
+
 
 
 

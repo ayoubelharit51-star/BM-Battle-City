@@ -286,14 +286,6 @@ func _is_gold_vault(node: Node) -> bool:
 	var nm: String = node.name.to_lower()
 	if nm.contains("vault") or nm.contains("bank") or nm.contains("safe"):
 		return true
-	for ch in node.get_children():
-		if ch is MeshInstance3D:
-			var mi: MeshInstance3D = ch as MeshInstance3D
-			var mat: Material = mi.material_override if mi.material_override != null else mi.get_active_material(0)
-			if mat is StandardMaterial3D:
-				var c: Color = (mat as StandardMaterial3D).albedo_color
-				if c.r > 0.82 and c.g > 0.65 and c.b < 0.28:
-					return true
 	return false
 
 

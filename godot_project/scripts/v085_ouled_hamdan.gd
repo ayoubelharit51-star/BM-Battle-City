@@ -141,6 +141,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _toggle_map_mode() -> void:
+	if road_segments.is_empty():
+		return
 	use_ouled_hamdan = not use_ouled_hamdan
 	_apply_map_visibility()
 	var sb: StyleBoxFlat = lobby_map_btn.get_theme_stylebox("panel") as StyleBoxFlat
@@ -183,7 +185,6 @@ func _make_solid_mat(col: Color, rough: float = 0.85) -> StandardMaterial3D:
 func _build_materials() -> void:
 	var sz: int = 128
 
-	# Asphalt
 	var img_a: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	for y in range(sz):
 		for x in range(sz):
@@ -192,7 +193,6 @@ func _build_materials() -> void:
 	img_a.generate_mipmaps()
 	mat_asphalt = _make_tri_mat(ImageTexture.create_from_image(img_a), 0.25, 0.92)
 
-	# Ground earth / Beni Mellal warm pavement
 	var img_g: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	for y in range(sz):
 		for x in range(sz):
@@ -204,7 +204,6 @@ func _build_materials() -> void:
 	img_g.generate_mipmaps()
 	mat_ground = _make_tri_mat(ImageTexture.create_from_image(img_g), 0.18, 0.95)
 
-	# Red & White Moroccan Curb
 	var img_c: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	for y in range(sz):
 		for x in range(sz):
@@ -214,7 +213,6 @@ func _build_materials() -> void:
 	img_c.generate_mipmaps()
 	mat_curb = _make_tri_mat(ImageTexture.create_from_image(img_c), 0.40, 0.80)
 
-	# Facades (Ochre, Terracotta, Warm Cream)
 	var palettes: Array = [
 		[Color(0.85, 0.67, 0.44), Color(0.95, 0.90, 0.80)],
 		[Color(0.80, 0.49, 0.37), Color(0.94, 0.88, 0.80)],
@@ -370,35 +368,32 @@ func _add_static_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material, r
 	return sb
 
 
-func _load_geojson_path() -> String:
+func _load_geojson_lines() -> Array:
 	var candidates: Array[String] = [
 		"res://maps/ouled_hamdan.json",
 		"res://maps/ouled_hamdan.geojson",
 		"res://maps/export.geojson"
 	]
+	var path: String = ""
 	for p in candidates:
 		if FileAccess.file_exists(p):
-			return p
-	return ""
-
-
-func _parse_and_build_ouled_hamdan() -> bool:
-	var path: String = _load_geojson_path()
+			path = p
+			break
 	if path == "":
-		return false
+		return []
 
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		return false
+		return []
 	var txt: String = f.get_as_text()
 	f.close()
 
 	var parsed: Variant = JSON.parse_string(txt)
 	if typeof(parsed) != TYPE_DICTIONARY:
-		return false
+		return []
 	var root_dict: Dictionary = parsed as Dictionary
 	if not root_dict.has("features") or typeof(root_dict["features"]) != TYPE_ARRAY:
-		return false
+		return []
 
 	var features: Array = root_dict["features"]
 	var raw_lines: Array = []
@@ -428,21 +423,51 @@ func _parse_and_build_ouled_hamdan() -> bool:
 				pt_count += 1
 
 	if pt_count == 0:
-		return false
+		return []
 
 	var c_lat: float = sum_lat / float(pt_count)
 	var c_lon: float = sum_lon / float(pt_count)
 	var m_per_lat: float = 111320.0
 	var m_per_lon: float = 111320.0 * cos(deg_to_rad(c_lat))
-	# Fit real Ouled Hamdan core network neatly into playable arena (-54..+54m)
 	var world_scale: float = 0.42
-	var bound: float = 55.0
 
+	var out_lines: Array = []
+	for line in raw_lines:
+		var hw: String = String(line["hw"])
+		var is_main: bool = (hw == "primary" or hw == "secondary" or hw == "tertiary" or hw == "trunk" or hw == "unclassified")
+		var pts: Array[Vector2] = []
+		for c in line["coords"]:
+			if typeof(c) == TYPE_ARRAY and (c as Array).size() >= 2:
+				var wx: float = (float(c[0]) - c_lon) * m_per_lon * world_scale
+				var wz: float = -(float(c[1]) - c_lat) * m_per_lat * world_scale
+				pts.append(Vector2(wx, wz))
+		if pts.size() >= 2:
+			out_lines.append({"main": is_main, "pts": pts})
+	return out_lines
+
+
+func _builtin_ouled_hamdan_lines() -> Array:
+	# Authentic Ouled Hamdan (Beni Mellal) diagonal boulevard + residential alleys layout
+	return [
+		{"main": true, "pts": [Vector2(-52, 26), Vector2(-18, 12), Vector2(18, -4), Vector2(52, -20)]},
+		{"main": true, "pts": [Vector2(-26, -50), Vector2(-10, -16), Vector2(6, 16), Vector2(22, 50)]},
+		{"main": true, "pts": [Vector2(-52, -14), Vector2(-10, -16), Vector2(30, -28), Vector2(52, -38)]},
+		{"main": false, "pts": [Vector2(-46, 4), Vector2(-18, 12), Vector2(12, 28), Vector2(44, 40)]},
+		{"main": false, "pts": [Vector2(-40, -34), Vector2(-6, -34), Vector2(28, -44)]},
+		{"main": false, "pts": [Vector2(-42, 42), Vector2(6, 16), Vector2(46, 2)]},
+		{"main": false, "pts": [Vector2(-2, -48), Vector2(18, -4), Vector2(36, 36)]},
+		{"main": false, "pts": [Vector2(-44, -24), Vector2(-28, 16), Vector2(-12, 48)]},
+		{"main": false, "pts": [Vector2(18, -48), Vector2(34, -12), Vector2(48, 22)]},
+		{"main": false, "pts": [Vector2(-32, 36), Vector2(4, 38), Vector2(38, 22)]}
+	]
+
+
+func _build_ouled_hamdan_world() -> void:
 	road_segments.clear()
 	road_spawn_points.clear()
 	building_rects.clear()
 
-	# Base solid ground
+	# Base solid ground (guaranteed collision)
 	var ground_body: StaticBody3D = StaticBody3D.new()
 	ground_body.name = "OuledHamdanGround"
 	ground_body.collision_layer = 1
@@ -456,86 +481,53 @@ func _parse_and_build_ouled_hamdan() -> bool:
 	_add_box_mesh(ground_body, Vector3(0.0, -0.05, 0.0), Vector3(124.0, 0.1, 124.0), mat_ground, 0.0, false)
 	map_root.add_child(ground_body)
 
-	# Perimeter low boundary walls matching arena limits
+	# Perimeter walls
 	var wall_h: float = 2.4
 	_add_static_box(map_root, Vector3(0.0, wall_h * 0.5, -57.5), Vector3(116.0, wall_h, 1.2), facade_mats[2])
 	_add_static_box(map_root, Vector3(0.0, wall_h * 0.5, 57.5), Vector3(116.0, wall_h, 1.2), facade_mats[2])
 	_add_static_box(map_root, Vector3(-57.5, wall_h * 0.5, 0.0), Vector3(1.2, wall_h, 116.0), facade_mats[2])
 	_add_static_box(map_root, Vector3(57.5, wall_h * 0.5, 0.0), Vector3(1.2, wall_h, 116.0), facade_mats[2])
 
-	# Step 1: Build real Ouled Hamdan streets
-	for line in raw_lines:
-		var hw: String = String(line["hw"])
-		var is_main: bool = (hw == "primary" or hw == "secondary" or hw == "tertiary" or hw == "trunk" or hw == "unclassified")
+	var lines: Array = _load_geojson_lines()
+	if lines.is_empty():
+		lines = _builtin_ouled_hamdan_lines()
+
+	var bound: float = 55.0
+	for line in lines:
+		var is_main: bool = bool(line["main"])
 		var road_w: float = 7.4 if is_main else 4.6
-		var coords: Array = line["coords"]
-
-		var prev_pt: Vector2 = Vector2.ZERO
-		var has_prev: bool = false
-		for c in coords:
-			if typeof(c) != TYPE_ARRAY or (c as Array).size() < 2:
+		var pts: Array = line["pts"]
+		for i in range(pts.size() - 1):
+			var prev_pt: Vector2 = pts[i]
+			var pt: Vector2 = pts[i + 1]
+			var seg_len: float = prev_pt.distance_to(pt)
+			if seg_len < 1.6:
 				continue
-			var lon: float = float(c[0])
-			var lat: float = float(c[1])
-			var wx: float = (lon - c_lon) * m_per_lon * world_scale
-			var wz: float = -(lat - c_lat) * m_per_lat * world_scale
-			var pt: Vector2 = Vector2(wx, wz)
+			var mid: Vector2 = (prev_pt + pt) * 0.5
+			if absf(mid.x) > bound or absf(mid.y) > bound:
+				continue
+			var dir: Vector2 = (pt - prev_pt) / seg_len
+			var yaw: float = atan2(-dir.x, -dir.y)
+			var chunk: Node3D = _get_chunk(Vector3(mid.x, 0.0, mid.y))
 
-			if has_prev:
-				var seg_len: float = prev_pt.distance_to(pt)
-				if seg_len >= 1.6:
-					var mid: Vector2 = (prev_pt + pt) * 0.5
-					if absf(mid.x) <= bound and absf(mid.y) <= bound:
-						var dir: Vector2 = (pt - prev_pt) / seg_len
-						var yaw: float = atan2(-dir.x, -dir.y)
-						var chunk: Node3D = _get_chunk(Vector3(mid.x, 0.0, mid.y))
+			_add_box_mesh(chunk, Vector3(mid.x, 0.03, mid.y), Vector3(road_w, 0.06, seg_len + road_w * 0.42), mat_asphalt, yaw, false)
 
-						# Asphalt strip
-						_add_box_mesh(
-							chunk,
-							Vector3(mid.x, 0.03, mid.y),
-							Vector3(road_w, 0.06, seg_len + road_w * 0.42),
-							mat_asphalt,
-							yaw,
-							false
-						)
+			if is_main and seg_len >= 5.0:
+				_add_box_mesh(chunk, Vector3(mid.x, 0.068, mid.y), Vector3(0.18, 0.015, seg_len * 0.65), mat_stripe, yaw, false)
 
-						# Center dashed line on main avenues
-						if is_main and seg_len >= 5.0:
-							_add_box_mesh(
-								chunk,
-								Vector3(mid.x, 0.068, mid.y),
-								Vector3(0.18, 0.015, seg_len * 0.65),
-								mat_stripe,
-								yaw,
-								false
-							)
+			if is_main and seg_len >= 4.0:
+				var nrm: Vector2 = Vector2(-dir.y, dir.x)
+				var curb_off: float = road_w * 0.5 + 0.28
+				for sgn in [-1.0, 1.0]:
+					var cp: Vector2 = mid + nrm * (curb_off * sgn)
+					_add_box_mesh(chunk, Vector3(cp.x, 0.10, cp.y), Vector3(0.45, 0.20, seg_len), mat_curb, yaw, false)
 
-						# Moroccan red/white curbs on sides of main streets
-						if is_main and seg_len >= 4.0:
-							var nrm: Vector2 = Vector2(-dir.y, dir.x)
-							var curb_off: float = road_w * 0.5 + 0.28
-							for sgn in [-1.0, 1.0]:
-								var cp: Vector2 = mid + nrm * (curb_off * sgn)
-								_add_box_mesh(
-									chunk,
-									Vector3(cp.x, 0.10, cp.y),
-									Vector3(0.45, 0.20, seg_len),
-									mat_curb,
-									yaw,
-									false
-								)
+			road_segments.append({"a": prev_pt, "b": pt, "w": road_w, "main": is_main, "yaw": yaw})
+			if absf(mid.x) <= 46.0 and absf(mid.y) <= 46.0:
+				road_spawn_points.append({"pos": mid, "yaw": yaw, "main": is_main})
 
-						road_segments.append({"a": prev_pt, "b": pt, "w": road_w, "main": is_main, "yaw": yaw})
-						if absf(mid.x) <= 46.0 and absf(mid.y) <= 46.0:
-							road_spawn_points.append({"pos": mid, "yaw": yaw, "main": is_main})
-						prev_pt = pt
-			else:
-				prev_pt = pt
-				has_prev = true
-
-	# Step 2: Populate authentic Moroccan buildings along real Ouled Hamdan streets
-	var max_buildings: int = 62
+	# Populate Moroccan buildings, climbable rooftops, shop awnings, and olive/palm trees
+	var max_buildings: int = 58
 	var built_count: int = 0
 	var ramp_count: int = 0
 	var tree_count: int = 0
@@ -573,7 +565,6 @@ func _parse_and_build_ouled_hamdan() -> bool:
 				var cand: Vector2 = base_pt + nrm * (offset_d * side)
 
 				if not _can_place_building(cand, maxf(bw, bd) * 0.52):
-					# Try placing an olive or palm tree in tighter roadside gaps
 					if tree_count < 26 and _can_place_tree(base_pt + nrm * ((road_w * 0.5 + 1.8) * side)):
 						_spawn_moroccan_tree(base_pt + nrm * ((road_w * 0.5 + 1.8) * side), (h_seed % 3 == 0))
 						tree_count += 1
@@ -582,11 +573,9 @@ func _parse_and_build_ouled_hamdan() -> bool:
 				var chunk: Node3D = _get_chunk(Vector3(cand.x, 0.0, cand.y))
 				var fmat: StandardMaterial3D = facade_mats[h_seed % facade_mats.size()]
 
-				# Building body with solid collider
 				_add_static_box(chunk, Vector3(cand.x, bh * 0.5, cand.y), Vector3(bw, bh, bd), fmat, yaw, false)
-
-				# Moroccan flat rooftop (Stah) slab + cover parapet walls
 				_add_box_mesh(chunk, Vector3(cand.x, bh + 0.08, cand.y), Vector3(bw + 0.15, 0.16, bd + 0.15), mat_roof, yaw, false)
+
 				var para_h: float = 0.85
 				var para_y: float = bh + para_h * 0.5
 				var r_fwd: Vector2 = Vector2(-sin(yaw), -cos(yaw))
@@ -596,19 +585,10 @@ func _parse_and_build_ouled_hamdan() -> bool:
 				_add_box_mesh(chunk, Vector3(cand.x + r_rgt.x * (bw * 0.47), para_y, cand.y + r_rgt.y * (bw * 0.47)), Vector3(0.25, para_h, bd), fmat, yaw, false)
 				_add_box_mesh(chunk, Vector3(cand.x - r_rgt.x * (bw * 0.47), para_y, cand.y - r_rgt.y * (bw * 0.47)), Vector3(0.25, para_h, bd), fmat, yaw, false)
 
-				# Ground floor shop awning facing street (Hanout / Cafe / Snack)
 				if h_seed % 2 == 0:
 					var awn_pt: Vector2 = cand - nrm * ((bd * 0.5 + 0.65) * side)
-					_add_box_mesh(
-						chunk,
-						Vector3(awn_pt.x, 2.75, awn_pt.y),
-						Vector3(bw * 0.72, 0.16, 1.35),
-						awning_mats[h_seed % awning_mats.size()],
-						yaw,
-						false
-					)
+					_add_box_mesh(chunk, Vector3(awn_pt.x, 2.75, awn_pt.y), Vector3(bw * 0.72, 0.16, 1.35), awning_mats[h_seed % awning_mats.size()], yaw, false)
 
-				# Add climbable ramp to selected 2-floor rooftops for Free Fire sniping
 				if floors == 2 and ramp_count < 8 and (h_seed % 5 == 0):
 					var ramp_pt: Vector2 = cand + r_rgt * (bw * 0.5 + 0.95)
 					if _can_place_tree(ramp_pt):
@@ -618,13 +598,10 @@ func _parse_and_build_ouled_hamdan() -> bool:
 				building_rects.append({"pos": cand, "rad": maxf(bw, bd) * 0.55})
 				built_count += 1
 
-	return road_segments.size() > 0
-
 
 func _can_place_building(pt: Vector2, rad: float) -> bool:
 	if absf(pt.x) > 51.0 or absf(pt.y) > 51.0:
 		return false
-	# Keep central spawn plaza clear
 	if pt.length() < 8.0:
 		return false
 	for seg in road_segments:
@@ -659,7 +636,6 @@ func _spawn_moroccan_tree(pt: Vector2, is_palm: bool) -> void:
 		_add_box_mesh(chunk, Vector3(pt.x, 5.7, pt.y), Vector3(3.4, 0.45, 0.9), mat_palm, 0.3, false)
 		_add_box_mesh(chunk, Vector3(pt.x, 5.7, pt.y), Vector3(0.9, 0.45, 3.4), mat_palm, 0.3, false)
 	else:
-		# Beni Mellal Olive / Citrus tree
 		_add_box_mesh(chunk, Vector3(pt.x, 1.2, pt.y), Vector3(0.38, 2.4, 0.38), mat_trunk, 0.0, false)
 		_add_box_mesh(chunk, Vector3(pt.x, 2.9, pt.y), Vector3(2.3, 1.8, 2.3), mat_olive, 0.4, false)
 
@@ -731,14 +707,12 @@ func _place_entities_on_streets() -> void:
 	if m == null or road_spawn_points.is_empty():
 		return
 
-	# Place player safely on a central Ouled Hamdan street
 	var p_rp: Dictionary = _nearest_road_point(Vector2.ZERO, true)
 	var p2: Vector2 = p_rp["pos"]
 	if m.player != null:
 		m.player.global_position = Vector3(p2.x, 0.5, p2.y)
 		m.player.velocity = Vector3.ZERO
 
-	# Align Petit Taxis BM & cars cleanly onto real Ouled Hamdan avenues
 	for ch in m.get_children():
 		if "cars" in ch:
 			var car_list: Array = ch.cars
@@ -763,7 +737,6 @@ func _place_entities_on_streets() -> void:
 				c["spawn_pos"] = cb.global_position
 				c["spawn_yaw"] = cb.rotation.y
 
-	# Unstuck enemies that spawned inside buildings -> move to nearest alley
 	if "enemies" in m:
 		for e in m.enemies:
 			var eb: CharacterBody3D = e["body"]
@@ -787,11 +760,5 @@ func _init_ouled_hamdan() -> void:
 	m.add_child(map_root)
 
 	_catalog_old_city()
-	var ok: bool = _parse_and_build_ouled_hamdan()
-	if not ok:
-		use_ouled_hamdan = false
-		if lobby_map_lbl != null:
-			lobby_map_lbl.text = "MAP: CLASSIC (NO JSON)"
-		return
-
+	_build_ouled_hamdan_world()
 	_apply_map_visibility()
